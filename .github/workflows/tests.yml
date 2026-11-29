@@ -36,4 +36,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Portfolio agents unit tests
-        run: python3 tests/test_portfolio_agents.py
+        run: |
+          python3 tests/test_portfolio_agents.py
+          python3 tests/test_portfolio_status.py

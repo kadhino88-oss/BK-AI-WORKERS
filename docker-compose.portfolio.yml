@@ -15,6 +15,10 @@ x-portfolio: &portfolio
   depends_on:
     - app
 services:
+  # L'application lit l'etat des agents (page /agents.html), sans pouvoir l'ecrire.
+  app:
+    volumes:
+      - portfolio_state:/portfolio-state:ro
   portfolio-alex:
     <<: *portfolio
     command: ["--role", "alex"]

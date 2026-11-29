@@ -66,4 +66,12 @@ vérifiés. Le statut observe ne signifie pas une mission réalisée.
   des services permanents qui attendent entre les missions, non une inférence
   continue. Le suivi et l'activation des connecteurs exigent la recette #26.
 
+## Page de suivi
+La page /agents.html (réservée à l'accès administrateur) affiche l'état, le dernier
+signal et la dernière mission de chaque agent. L'application doit monter le volume en
+lecture seule : ajouter dans le .env du serveur
+COMPOSE_FILE=docker-compose.yml:docker-compose.portfolio.yml (plus docker-compose.search.yml
+s'il est utilisé), sinon le déploiement automatique recrée l'application sans ce volume.
+Puis relancer : docker compose up -d app.
+
 Tests : python3 tests/test_portfolio_agents.py
