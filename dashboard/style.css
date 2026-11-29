@@ -4080,3 +4080,61 @@ body.iw-open { overflow: hidden; }
   .pj-x { min-width: 44px; min-height: 44px; }
 }
 /* ==== fin du bloc PROJETS ==== */
+
+/* =====================================================================
+   REFONTE DE L'ACCUEIL (2026-11-30) : une page claire et calme, un titre
+   a gauche, la zone de saisie a droite. Style seul : aucun texte, aucun
+   identifiant ne change (traductions et scripts intacts).
+   ===================================================================== */
+#home-view .hero-band { background: transparent; border-radius: 0; --ink: #16171c; --ink-muted: #565a66; --card-border: rgba(20, 20, 25, 0.10); color: var(--ink); }
+#home-view .hero-canvas, #home-view .hero-glow { display: none; }
+
+#home-view .hero-band > .hero:not(.hero-prompt) {
+  max-width: 1180px; margin: 0 auto; padding: 72px 28px 56px; text-align: left;
+  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); column-gap: 56px; align-content: center; align-items: start;
+  grid-template-areas: "kicker form" "title form" "sub form" "cta form" "links form" "badges form";
+}
+#home-view .hero-kicker { grid-area: kicker; margin: 0 0 16px; color: #7a5614; text-align: left; }
+#home-view .hero-title { grid-area: title; margin: 0 0 20px; max-width: none; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.06; letter-spacing: -0.02em; text-align: left; color: var(--ink); }
+#home-view .hero-title .accent { color: var(--accent-2); }
+#home-view .hero-sub { grid-area: sub; margin: 0 0 28px; max-width: 52ch; font-size: 18px; line-height: 1.6; text-align: left; color: var(--ink-muted); }
+#home-view .hero-band .hero-cta-row { grid-area: cta; justify-content: flex-start; margin: 0 0 14px; }
+#home-view .hero-links { grid-area: links; justify-content: flex-start; color: var(--ink-muted); }
+#home-view .hero-badges { grid-area: badges; justify-content: flex-start; margin: 28px 0 0; padding-top: 20px; border-top: 1px solid var(--card-border); }
+#home-view .hero-badge { background: #fff; border: 1px solid var(--card-border); color: var(--ink); }
+#home-view .prompt-box-hero { grid-area: form; align-self: center; width: 100%; margin: 0; padding: 22px; box-shadow: var(--shadow-lift); border: 1px solid var(--card-border); }
+#home-view .prompt-box-hero textarea { min-height: 170px; }
+#home-view .hero-band .hero-cta-row .btn-ghost, #home-view .final-cta .hero-cta-row .btn-ghost { background: #fff; border-color: var(--card-border); color: #16171c; }
+#home-view .hero-link { color: #16171c; }
+
+#home-view .hero-agents { max-width: 1180px; padding: 40px 28px 24px; border-top: 1px solid var(--card-border); }
+#home-view .hero-agents .featured-heading h2, #home-view .hero-agents .wheel-item-name { color: var(--ink); }
+#home-view .hero-agents .wheel-item.is-center .wheel-item-name { color: #7a5614; }
+#home-view .hero-agents .featured-heading p, #home-view .hero-agents .wheel-item-role { color: var(--ink-muted); }
+#home-view .hero-agents .wheel-item img { box-shadow: var(--shadow-card); }
+#home-view .hero-agents .featured-cta .btn-ghost { background: #fff; border-color: var(--card-border); color: var(--ink); }
+#home-view .hero-prompt { max-width: 720px; padding-bottom: 48px; }
+
+#home-view .by-category-section, #home-view .how-it-works, #home-view .compare-section, #home-view .integrations-strip,
+#home-view .trust-signals, #home-view .testimonials-section {
+  background: transparent; --ink: #16171c; --ink-muted: #565a66; --card-border: rgba(20, 20, 25, 0.10);
+  border-top: 1px solid var(--card-border); border-radius: 0; padding: 72px 0;
+}
+#home-view .how-step { background: #fff; border: 1px solid var(--card-border); border-radius: var(--radius-sm); padding: 20px; }
+#home-view .how-step-title { color: var(--ink); }
+#home-view .how-step-sub { color: var(--ink-muted); }
+#home-view .final-cta { margin: 24px 0 64px; }
+
+@media (max-width: 900px) {
+  #home-view .hero-band > .hero:not(.hero-prompt) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "kicker" "title" "sub" "form" "cta" "links" "badges"; padding: 40px 18px 32px; }
+  #home-view .prompt-box-hero { margin-bottom: 20px; }
+  #home-view .prompt-box-hero textarea { min-height: 110px; }
+  #home-view .by-category-section, #home-view .how-it-works, #home-view .compare-section, #home-view .integrations-strip,
+  #home-view .trust-signals, #home-view .testimonials-section { padding: 48px 0; }
+}
+#home-view .hero-link-static, #home-view .hero-links span { color: #565a66; }
+/* Barre du haut : « Se connecter » doit rester visible sur les ecrans courants. */
+@media (max-width: 1500px) {
+  .topbar-actions #nav-chloe-btn { display: none; }
+  .topbar .nav-links { gap: 14px; font-size: 13px; }
+}
