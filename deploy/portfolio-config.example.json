@@ -1,0 +1,69 @@
+{
+  "mode": "observe",
+  "budget_and_permissions_verified": false,
+  "interval_seconds": 14400,
+  "max_per_agent_day": 1,
+  "paused_agents": [],
+  "projects": [
+    {
+      "id": "bk-entreprise",
+      "name": "BK ENTREPRISE",
+      "enabled": false,
+      "isolated_account_verified": false
+    },
+    {
+      "id": "bk-ai-workers",
+      "name": "BK-AI-WORKERS",
+      "enabled": false,
+      "isolated_account_verified": false
+    },
+    {
+      "id": "noah",
+      "name": "NOAH",
+      "enabled": false,
+      "isolated_account_verified": false
+    },
+    {
+      "id": "afroeat",
+      "name": "AFROEAT",
+      "enabled": false,
+      "isolated_account_verified": false
+    },
+    {
+      "id": "bk-security",
+      "name": "BK SECURITY",
+      "enabled": false,
+      "isolated_account_verified": false
+    },
+    {
+      "id": "sweltr",
+      "name": "SWELTR",
+      "enabled": false,
+      "isolated_account_verified": false
+    },
+    {
+      "id": "signature-ivoirienne",
+      "name": "Signature Ivoirienne",
+      "enabled": false,
+      "isolated_account_verified": false
+    },
+    {
+      "id": "brekafood",
+      "name": "Brekafood",
+      "enabled": false,
+      "isolated_account_verified": false
+    },
+    {
+      "id": "galerie-du-style",
+      "name": "Galerie du Style",
+      "enabled": false,
+      "isolated_account_verified": false
+    },
+    {
+      "id": "noah-project-client",
+      "name": "NOAH Project client",
+      "enabled": false,
+      "isolated_account_verified": false
+    }
+  ]
+}
