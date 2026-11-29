@@ -10,9 +10,18 @@ param([string]$WorkerId, [string]$TaskId, [string]$Objective, [string]$TenantId,
       [string]$UserId, [string]$SessionId, [string]$TokenId, [string]$Token, [string]$Environment, [string]$Mode, [string]$Provider, [string]$Model)
 
 function Add-StubLog($Entry) {
-    $Line = (($Entry | ConvertTo-Json -Depth 6 -Compress) + "`n")
-    for ($i = 0; $i -lt 20; $i++) {
-        try { [System.IO.File]::AppendAllText($env:STUB_LOG, $Line, [System.Text.UTF8Encoding]::new($false)); return } catch { Start-Sleep -Milliseconds 40 }
+    $Bytes = [System.Text.UTF8Encoding]::new($false).GetBytes((($Entry | ConvertTo-Json -Depth 6 -Compress) + "`n"))
+    # Les Workers partent en parallele : ouverture exclusive (une seule ecriture a la fois), attente aleatoire, et jamais de ligne perdue en silence.
+    $Until = [DateTime]::UtcNow.AddSeconds(10)
+    while ($true) {
+        try {
+            $Stream = [System.IO.File]::Open($env:STUB_LOG, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+            try { $Stream.Write($Bytes, 0, $Bytes.Length) } finally { $Stream.Dispose() }
+            return
+        } catch {
+            if ([DateTime]::UtcNow -gt $Until) { throw }
+            Start-Sleep -Milliseconds (5 + (Get-Random -Maximum 40))
+        }
     }
 }
 function Now-Ms { return [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
