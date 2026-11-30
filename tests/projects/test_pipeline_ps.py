@@ -215,8 +215,14 @@ class PipelineTests(unittest.TestCase):
         # -- aucun secret dans aucun fichier du projet
         for dp, _d, files in os.walk(e.svc.store.project_dir(pid)):
             for f in files:
-                with open(os.path.join(dp, f), "rb") as fh:
-                    self.assertNotIn(FAKE_KEY.encode(), fh.read(), os.path.join(dp, f))
+                try:
+                    with open(os.path.join(dp, f), "rb") as fh:
+                        data = fh.read()
+                except FileNotFoundError:
+                    if f.startswith(".tmp-"):  # écriture atomique : le temporaire a été renommé entre le listage et la lecture
+                        continue
+                    raise
+                self.assertNotIn(FAKE_KEY.encode(), data, os.path.join(dp, f))
 
     # ------------------------------------------------------------------ une action sortante attend le client
     def test_an_outward_action_prepared_by_the_runner_waits_for_the_client_and_runs_once(self):
