@@ -52,8 +52,8 @@ class FlowTests(unittest.TestCase):
         for t in ("project_created", "plan_ready", "plan_approved", "step_started", "step_finished", "deliverable_added", "verification_started", "verification_result", "done"):
             self.assertIn(t, types_)
         self.assertEqual([x for x in e.events(pid, ["status_changed"]) if "DONE" in x["text"]][-1]["data"]["to"], "DONE")
+        e.svc.drain_notifications()  # l'envoi est asynchrone : attendre la file avant de vérifier
         self.assertTrue(any(n[1] == "done" for n in e.notifications))
-        e.svc.drain_notifications()
 
     def test_each_step_runs_with_its_own_worker_and_the_plan_has_a_hand_off(self):
         e = self.env()
