@@ -2489,6 +2489,7 @@ PHONE_AGENT = phone_agent.PhoneAgent(ROOT, PS_CMD, notify=_notify_owner_email)
 
 # Programme pilote (dashboard/pilot_program.py) : candidatures de premiers clients reels. Meme chemin d'email
 # que le standard telephonique (mailer.send_email -> SMTP dedie ou pont Gmail) ; ecriture sous _STATE_LOCK.
+import portfolio_status
 import pilot_program
 import file_preview
 
@@ -5265,6 +5266,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"error": "NOT_FOUND"}, 404)
         elif path == "/confidentialite.html" or path == "/confidentialite":
             self._send_file(os.path.join(DASHBOARD_DIR, "confidentialite.html"), "text/html; charset=utf-8")
+        elif path == "/api/admin/portfolio":
+            # Reserve au proprietaire, ferme meme si la porte est desactivee.
+            if not self._gate_authenticated():
+                self._send_gate_required()
+                return
+            self._send_json(portfolio_status.read_status())
+        elif path in ("/agents.html", "/agents.js", "/agents.css"):
+            kinds = {"html": "text/html", "js": "application/javascript", "css": "text/css"}
+            self._send_file(os.path.join(DASHBOARD_DIR, path[1:]), kinds[path.rsplit(".", 1)[1]] + "; charset=utf-8")
         elif path == "/robots.txt":
             body = ("User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /oauth/\nDisallow: /webhooks/\n"
                     f"Sitemap: {PUBLIC_BASE_URL}/sitemap.xml\n").encode("utf-8")

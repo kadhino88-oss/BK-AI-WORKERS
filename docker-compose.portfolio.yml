@@ -1,0 +1,41 @@
+# Optional overlay: does not change existing app or production deploy workflow.
+x-portfolio: &portfolio
+  build: .
+  profiles: ["portfolio"]
+  restart: unless-stopped
+  entrypoint: ["python3", "/opt/bk/deploy/portfolio_agent.py"]
+  read_only: true
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 64
+  stop_grace_period: 12m
+  volumes:
+    - portfolio_state:/portfolio-state
+    - ${BK_PORTFOLIO_CONFIG_DIR:-/etc/bk-portfolio}:/config:ro
+  depends_on:
+    - app
+services:
+  # L'application lit l'etat des agents (page /agents.html), sans pouvoir l'ecrire.
+  app:
+    volumes:
+      - portfolio_state:/portfolio-state:ro
+  portfolio-alex:
+    <<: *portfolio
+    command: ["--role", "alex"]
+  portfolio-lucas:
+    <<: *portfolio
+    command: ["--role", "lucas"]
+  portfolio-maya:
+    <<: *portfolio
+    command: ["--role", "maya"]
+  portfolio-noah:
+    <<: *portfolio
+    command: ["--role", "noah"]
+  portfolio-dario:
+    <<: *portfolio
+    command: ["--role", "dario"]
+  portfolio-yanis:
+    <<: *portfolio
+    command: ["--role", "yanis"]
+volumes:
+  portfolio_state:
