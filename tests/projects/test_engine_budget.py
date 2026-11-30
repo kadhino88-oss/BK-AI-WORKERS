@@ -30,6 +30,7 @@ class BudgetTests(unittest.TestCase):
         self.assertTrue(d["capabilities"]["canAcceptGaps"])
         self.assertIsNotNone(d["budget"]["costToFinishCredits"])
         self.assertIn("budget_reached", [x["type"] for x in e.events(pid)])
+        e.svc.drain_notifications()  # l'envoi est asynchrone : attendre la file avant de vérifier
         self.assertTrue(any(n[1] == "budget_reached" for n in e.notifications))
         charged = st["budget"]["creditsCharged"]
         self.assertLessEqual(charged, 12 + 6)                             # jamais de depassement massif : le plafond d'une etape est borne
