@@ -382,3 +382,14 @@ Object.assign(window.BK_EN, {
   "Démarrer avec BK-AI-WORKERS": "Get started with BK-AI-WORKERS",
   "Découvrir les Workers en attendant →": "Meet the Workers in the meantime →"
 });
+Object.assign(window.BK_EN, {
+  "Ce que vous achetez": "What you buy",
+  "Le pilote Alex": "The Alex pilot",
+  "paiement unique": "one-time payment",
+  "La candidature ne déclenche aucun paiement. Le pilote ne promet ni rendez-vous ni vente.": "Applying triggers no payment. The pilot promises neither meetings nor sales.",
+  "Jusqu'à 5 demandes entrantes sur 7 jours": "Up to 5 inbound requests over 7 days",
+  "Une recherche publique sur chaque entreprise, avec les sources": "Public research on each company, with sources",
+  "La comparaison à vos critères et ce qui reste à confirmer": "A comparison with your criteria and what remains to be confirmed",
+  "Un brouillon de réponse : vous gardez la décision et l'envoi": "A draft reply: you keep the decision and the sending",
+  "Sans abonnement ni renouvellement automatique": "No subscription and no automatic renewal"
+});

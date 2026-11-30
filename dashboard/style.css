@@ -4138,3 +4138,20 @@ body.iw-open { overflow: hidden; }
   .topbar-actions #nav-chloe-btn { display: none; }
   .topbar .nav-links { gap: 14px; font-size: 13px; }
 }
+
+/* Accueil = une seule offre : le pilote Alex. Les autres blocs restent dans la page (scripts intacts) mais ne s'affichent plus ; l'equipe et les formules sont dans le menu. */
+#home-view .hero-agents, #home-view .hero-prompt, #home-view #stats-row, #home-view #by-category-section, #home-view .integrations-strip,
+#home-view .trust-signals, #home-view #hero-prompt-form, #home-view .hero-band .hero-cta-row, #home-view .hero-links, #home-view #final-cta-workers-btn { display: none !important; }
+#home-view .hero-band > .hero:not(.hero-prompt) { grid-template-areas: "kicker form" "title form" "sub form" "badges form"; }
+#home-view .offer-card { grid-area: form; align-self: center; background: #fff; border: 1px solid var(--card-border); border-radius: var(--radius); box-shadow: var(--shadow-lift); padding: 28px; }
+#home-view .offer-label { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #7a5614; }
+#home-view .offer-card h2 { margin: 0; font-size: 28px; }
+#home-view .offer-price strong { font-size: 30px; }
+#home-view .offer-price span { color: var(--ink-muted); margin-left: 6px; }
+#home-view .offer-card ul { margin: 0 0 22px; padding-left: 20px; line-height: 1.55; }
+#home-view .offer-card li { margin-bottom: 8px; }
+#home-view .offer-card .btn { display: block; text-align: center; }
+#home-view .offer-note { margin: 12px 0 0; font-size: 13px; color: var(--ink-muted); }
+@media (max-width: 900px) {
+  #home-view .hero-band > .hero:not(.hero-prompt) { grid-template-areas: "kicker" "title" "sub" "form" "badges"; }
+}
