@@ -9,10 +9,8 @@ on:
   workflow_dispatch: {}
 
 jobs:
-  # Les tests passent AVANT le deploiement automatique (push sur main). Un lancement a la main
-  # (workflow_dispatch) deploie quand meme : c'est la sortie de secours si les tests sont en panne.
+  # Les tests sont obligatoires pour tout deploiement, y compris manuel.
   tests:
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -25,10 +23,14 @@ jobs:
           node-version: "22"
       - name: Suites Python
         run: bash tests/run-python-suites.sh
+      - name: Portfolio agents unit tests
+        run: |
+          python3 tests/test_portfolio_agents.py
+          python3 tests/test_portfolio_status.py
 
   deploy:
     needs: tests
-    if: ${{ always() && (github.event_name == 'workflow_dispatch' || needs.tests.result == 'success') }}
+    if: ${{ needs.tests.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     concurrency:
       group: production-deploy
@@ -38,27 +40,24 @@ jobs:
         env:
           SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
           HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          TESTED_SHA: ${{ github.sha }}
           SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
-          # Empreinte du serveur (sortie de : ssh-keyscan -H <hote>), a ajouter comme secret.
-          # Sans ce secret, on garde l'ancien comportement (ssh-keyscan) avec un avertissement.
+          # Cle publique du serveur verifiee hors bande, obligatoire.
           KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          if [ -n "${KNOWN_HOSTS:-}" ]; then
-            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-            SSH_OPTS="-o StrictHostKeyChecking=yes"
-          else
-            echo "::warning::BK_DEPLOY_KNOWN_HOSTS absent : l'identite du serveur n'est pas verifiee (ssh-keyscan). Ajoutez ce secret."
-            ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
-            SSH_OPTS=""
-          fi
-          ssh $SSH_OPTS -i ~/.ssh/deploy_key "$SSH_USER@$HOST" '
+          : "${KNOWN_HOSTS:?BK_DEPLOY_KNOWN_HOSTS obligatoire}"
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          [[ "$TESTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -i ~/.ssh/deploy_key "$SSH_USER@$HOST" "bash -s -- $TESTED_SHA" <<'REMOTE'
             set -euo pipefail
             cd ~/BK-AI-WORKERS
             git fetch origin main
-            git checkout -f origin/main
+            test "$(git rev-parse origin/main)" = "$1" || { echo 'main changed; refusing untested deployment'; exit 1; }
+            git checkout -f "$1"
             docker compose up -d --build
-          '
+          REMOTE
