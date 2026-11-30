@@ -26,8 +26,10 @@ def as_list(value):
 STUB = r'''
 param([string]$WorkerId, [string]$TaskId, [string]$Objective, [string]$TenantId, [string]$ClientId, [string]$ProjectId, [string]$ExecutionId,
       [string]$UserId, [string]$SessionId, [string]$TokenId, [string]$Token, [string]$Environment, [string]$Mode, [string]$Provider, [string]$Model)
-# Les Workers partent en parallele : une ecriture concurrente peut echouer sur le verrou du fichier, donc on reessaie.
-for ($i = 0; $i -lt 40; $i++) { try { Add-Content -LiteralPath $env:STUB_LOG -Value $WorkerId -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds (25 + (Get-Random -Maximum 50)) } }
+# Chaque appel laisse sa propre preuve : aucun append concurrent ni perte silencieuse.
+# Un GUID par appel (pas par Worker) conserve aussi la detection des appels en double.
+$Trace = Join-Path $env:STUB_LOG ([guid]::NewGuid().ToString("N") + ".txt")
+[System.IO.File]::WriteAllText($Trace, $WorkerId, [System.Text.UTF8Encoding]::new($false))
 @{ Status = "SUCCESS"; Answer = ("Reponse de " + $WorkerId); WorkerId = $WorkerId } | ConvertTo-Json -Compress
 '''
 
@@ -63,7 +65,7 @@ class AllowedWorkers(unittest.TestCase):
         os.makedirs(os.path.dirname(stub))
         with open(stub, "w", encoding="utf-8") as f:
             f.write(STUB)
-        self.log = os.path.join(self.root, "stub.log")
+        self.log = os.path.join(self.root, "stub-calls")
         self.out = os.path.join(self.root, "out.json")
         self.router_log = os.path.join(self.root, "router-request.json")
 
@@ -74,7 +76,10 @@ class AllowedWorkers(unittest.TestCase):
         return env
 
     def chloe(self, request, allowed=None, plan=False, fake_router=None, max_workers=None):
-        for p in (self.log, self.out, self.router_log):
+        if os.path.isdir(self.log):
+            shutil.rmtree(self.log)
+        os.makedirs(self.log)
+        for p in (self.out, self.router_log):
             if os.path.exists(p):
                 os.remove(p)
         extra = {"T_REQUEST": request, "T_PLAN": "1" if plan else "0"}
@@ -93,9 +98,9 @@ class AllowedWorkers(unittest.TestCase):
         with open(self.out, encoding="utf-8-sig") as f:
             result = json.load(f)
         called = []
-        if os.path.isfile(self.log):
-            with open(self.log, encoding="utf-8-sig") as f:
-                called = [l.strip() for l in f if l.strip()]
+        for name in sorted(os.listdir(self.log)):
+            with open(os.path.join(self.log, name), encoding="utf-8-sig") as f:
+                called.append(f.read().strip())
         return result, called
 
     def test_without_the_variable_every_matching_worker_works_as_before(self):
@@ -172,6 +177,8 @@ class AllowedWorkers(unittest.TestCase):
         for junk in ("", "0", "-3", "abc", "1; rm -rf", "1.5"):
             r, called = self.chloe(REQUEST_TWO, max_workers=junk)
             self.assertEqual(sorted(called), ["ALEX", "MAYA"], repr(junk))
+            self.assertEqual(r["Status"], "SUCCESS", repr(junk))
+            self.assertEqual(sorted(x["Worker"] for x in as_list(r["Results"])), ["ALEX", "MAYA"], repr(junk))
             self.assertEqual(as_list(r["QuotaSkippedWorkers"]), [], repr(junk))
 
     def test_the_cap_applies_after_the_hired_filter_and_to_the_plan(self):
