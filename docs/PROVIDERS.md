@@ -165,7 +165,15 @@ Infomaniak AI Tools fournit un endpoint compatible OpenAI et facture les modèle
 6. Régler une limite de dépense dans le Manager Infomaniak, sur le produit AI Services, avant tout essai réel. Infomaniak confirme que le titulaire des droits de facturation peut fixer cette limite par produit ([guide officiel de facturation AI Services](https://www.infomaniak.com/en/support/faq/2845/getting-started-guide-ai-services-sovereign-ai-services)). Les champs de plafond de la vue Admin couvrent uniquement Claude et ne limitent pas Infomaniak.
 7. Les comptes Essai ne basculent jamais sur Infomaniak : sans Ollama gratuit configuré, leurs tâches sont suspendues. Configurez Ollama pour proposer un essai gratuit ; ne financez pas un essai public avec le budget du pilote.
 
-### 7.2 Recherche web avec SearXNG
+### 7.2 Recherche web avec l'API officielle Brave (recommandée)
+
+Les moteurs interrogés par SearXNG depuis le serveur renvoient des CAPTCHA ou des liens inutilisables.
+1. Créer un abonnement Brave Search API, vérifier le prix et fixer une limite de dépense.
+2. Sur le serveur : `python3 deploy/set-engine-secret.py brave`.
+3. Dans `.env` : `BK_SEARCH_URL=http://brave-bridge:8080`, et ajouter `docker-compose.brave.yml` à `COMPOSE_FILE`.
+4. `docker compose up -d --build`, puis `docker compose exec app python3 /data/app/deploy/check-search.py`.
+
+### 7.2 bis Recherche web avec SearXNG
 
 Une instance SearXNG doit répondre à `GET /search?q=...&format=json`; le format JSON doit être activé dans `search.formats`. La configuration proposée est facultative et privée : `docker-compose.search.yml` ajoute SearXNG sur un réseau Docker partagé uniquement avec l'application, sans publier son port sur Internet. Le fichier `deploy/searxng/settings.yml` active le JSON et le mode sans proxy d'images.
 
