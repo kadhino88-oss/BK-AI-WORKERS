@@ -1,0 +1,15 @@
+# Optionnel : recherche web par l'API officielle Brave Search. Cle : python3 deploy/set-engine-secret.py brave
+# Puis dans .env : BK_SEARCH_URL=http://brave-bridge:8080 et ajouter ce fichier a COMPOSE_FILE.
+services:
+  brave-bridge:
+    build: .
+    restart: unless-stopped
+    entrypoint: ["python3", "/opt/bk/deploy/brave_bridge.py"]
+    environment:
+      BRAVE_API_KEY: ${BRAVE_API_KEY:-}
+      BRAVE_DAILY_LIMIT: ${BRAVE_DAILY_LIMIT:-100}
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    expose:
+      - "8080"

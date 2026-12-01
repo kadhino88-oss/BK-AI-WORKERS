@@ -39,3 +39,4 @@ jobs:
         run: |
           python3 tests/test_portfolio_agents.py
           python3 tests/test_portfolio_status.py
+          python3 tests/test_brave_bridge.py
