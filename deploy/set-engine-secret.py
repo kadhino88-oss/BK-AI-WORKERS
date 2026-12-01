@@ -4,6 +4,7 @@ Usage (sur le serveur, dans le dossier du projet) :
     python3 deploy/set-engine-secret.py swiss       # BK_SECRET_SWISS  : jeton Bearer de l'hebergeur suisse
     python3 deploy/set-engine-secret.py ollama      # BK_SECRET_OLLAMA : seulement si Ollama est derriere un https qui exige un jeton
     python3 deploy/set-engine-secret.py search      # BK_SECRET_SEARCH : jeton Bearer du point de recherche web en https
+    python3 deploy/set-engine-secret.py brave       # BRAVE_API_KEY : API officielle Brave Search
     python3 deploy/set-engine-secret.py searxng     # genere SEARXNG_SECRET sans afficher sa valeur
 
 Le jeton est demande sans echo, ecrit dans .env (droits 600). Puis : docker compose up -d (ou les deux fichiers Compose si SearXNG est actif). Pas de jeton pour un service en http sur le reseau prive.
@@ -16,7 +17,7 @@ import secrets
 import sys
 
 ENV = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
-ENGINES = {"swiss": "BK_SECRET_SWISS", "ollama": "BK_SECRET_OLLAMA", "search": "BK_SECRET_SEARCH"}
+ENGINES = {"swiss": "BK_SECRET_SWISS", "ollama": "BK_SECRET_OLLAMA", "search": "BK_SECRET_SEARCH", "brave": "BRAVE_API_KEY"}
 
 
 def set_var(name, value):
@@ -33,7 +34,7 @@ def set_var(name, value):
 
 def main(argv):
     if len(argv) != 2 or (argv[1] not in ENGINES and argv[1] != "searxng"):
-        sys.exit("Usage : python3 deploy/set-engine-secret.py swiss|ollama|search|searxng")
+        sys.exit("Usage : python3 deploy/set-engine-secret.py swiss|ollama|search|brave|searxng")
     if not os.path.isfile(ENV):
         sys.exit(".env introuvable : lance d'abord  cp .env.example .env")
     if argv[1] == "searxng":
