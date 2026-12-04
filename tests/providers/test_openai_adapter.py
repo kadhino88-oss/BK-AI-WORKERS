@@ -562,6 +562,7 @@ class WebSearchTests(AdapterBase):
         self.assertNotIn("<b>", page, "le balisage des extraits est retire")
         self.assertEqual(tool_names(first), tool_names(second), "les extraits ne changent pas les outils offerts")
         self.assertTrue(any(g["path"].startswith("/search?q=tarifs%20concurrents&format=json") for g in search.gets), search.gets)
+        self.assertEqual(r.result["usage"]["web_search_requests"], 1, "le relevé compte les appels réels de web_search")
         self.assertNotIn("Attention : dans cette mission, le moteur n'a PAS consulté le web", r.result["answer"], "une recherche a vraiment eu lieu")
 
     def test_search_endpoint_on_the_internet_in_plain_http_is_not_offered(self):
@@ -578,6 +579,7 @@ class WebSearchTests(AdapterBase):
         self.assertEqual(r.exit, 0, r.proc.stderr)
         page = [m for m in model.chat_requests()[1]["messages"] if m["role"] == "tool"][0]["content"]
         self.assertIn("SEARCH_FAILED", page)
+        self.assertEqual(r.result["usage"]["web_search_requests"], 1, "compte aussi la tentative qui échoue")
 
 
 class ErrorTests(AdapterBase):

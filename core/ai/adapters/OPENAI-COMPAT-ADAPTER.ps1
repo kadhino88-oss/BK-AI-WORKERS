@@ -214,7 +214,7 @@ $SystemPrompt = [string]$SystemPrompt + $EngineNote
 # ---------------------------------------------------------------------------------------------------------------------------------
 # Echanges avec le serveur
 # ---------------------------------------------------------------------------------------------------------------------------------
-$Script:Usage = [ordered]@{ prompt = [long]0; completion = [long]0; calls = 0 }
+$Script:Usage = [ordered]@{ prompt = [long]0; completion = [long]0; calls = 0; webSearchRequests = 0 }
 
 function Send-Chat {
     # Un appel /chat/completions. Renvoie { Ok, Resp, Status, Class, Detail }.
@@ -292,6 +292,7 @@ function Invoke-OneTool {
                 return [string](Invoke-BKMemoryTool -Root $ProjectRoot -ClientId $ClientId -ToolInput $ToolArgs)
             }
             "web_search" {
+                $Script:Usage.webSearchRequests++
                 $Script:ExternalSeen = $true
                 $Found = Invoke-BKWebSearch -BaseUrl $SearchUrl -Query ([string]$ToolArgs.query) -Token $SearchToken
                 if ($Found -notmatch '^<search_results[^>]* error=' -and $Found -notmatch 'Aucun resultat') { $Script:PagesRead++ }
@@ -545,7 +546,7 @@ finally {
 if ($ExitCode -eq 0) {
     $UsageObj = [ordered]@{
         input_tokens = [long]$Script:Usage.prompt; output_tokens = [long]$Script:Usage.completion; cache_creation_input_tokens = 0; cache_read_input_tokens = 0
-        web_search_requests = 0; api_calls = [int]$Script:Usage.calls
+        web_search_requests = [int]$Script:Usage.webSearchRequests; api_calls = [int]$Script:Usage.calls
         # Un modele local ne coute rien a la plateforme (sa propre machine) ; un hote suisse ou une cle de client n'ont pas de tarif connu ici : jamais devine.
         estimated_cost_usd = $(if ($IsLocal) { 0.0 } else { $null }); estimated_cost_chf = $(if ($IsLocal) { 0.0 } else { $null }); fx_chf_per_usd = $null
         cost_ceiling_chf = $null; cost_priced = $IsLocal; cost_complete = $IsLocal; cost_capped = $false; cost_cap_reason = ""
