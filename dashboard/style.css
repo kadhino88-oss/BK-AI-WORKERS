@@ -2176,6 +2176,10 @@ a:focus-visible,
 
 .chat-msg-worker.blocked { border-left-color: var(--danger); }
 .chat-msg-worker.needs-chloe { border-left-color: var(--gold); }
+.chat-delegations { display: grid; gap: 8px; margin-top: 14px; }
+.chat-delegation-result { border: 1px solid var(--card-border); border-radius: 10px; background: #f8f8f7; padding: 10px 12px; }
+.chat-delegation-title { color: var(--ink-muted); font-size: 12px; font-weight: 700; letter-spacing: .02em; margin-bottom: 5px; }
+.chat-delegation-result .answer-body { font-size: 13px; }
 
 .task-loading {
   display: flex;
@@ -3822,6 +3826,7 @@ body.iw-open { overflow: hidden; }
 .activity-worker-why { font-size: 13.5px; margin-bottom: 6px; }
 .activity-worker-link { font-size: 13px; color: var(--gold); font-weight: 700; }
 .level-note { font-size: 12px; color: var(--ink-muted); align-self: center; }
+.worker-handoff-note { color: var(--ink-muted); font-size: 12px; line-height: 1.45; margin: 6px 0 0; }
 
 /* ===== CHLOE-TEAM : une mission de Chloe repartie entre plusieurs Workers (2026-10-19) ===== */
 .chloe-team { display: grid; gap: 10px; margin-top: 10px; }

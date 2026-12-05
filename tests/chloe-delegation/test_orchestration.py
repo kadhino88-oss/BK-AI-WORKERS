@@ -340,12 +340,16 @@ class Delegation(unittest.TestCase):
         quick = self.chloe(REQUEST, [route_response(p)], stub, env={"BK_MISSION_LEVEL": "rapide"})
         self.assertEqual(len(quick.messages()), 1, "pas de controle de coherence pour une mission Rapide")
 
-    def test_without_the_model_the_keyword_fallback_ignores_accents_but_the_legacy_switch_keeps_the_exact_old_matching(self):
+    def test_without_the_model_the_keyword_fallback_ignores_accents_then_uses_the_generalist(self):
         stub = {"default": {"answer": "ok {worker}"}}
         r = self.chloe("Cree mon identité visuelle", None, stub)
         self.assertEqual((r.result["PlanSource"], r.called()), ("keywords", ["LEA"]))
         old = self.chloe("Cree mon identité visuelle", None, stub, env={"BK_CHLOE_PLANNER": "0"})
-        self.assertEqual((old.result["Status"], old.called()), ("NO_WORKER_MATCHED", []), "l'ancien appariement exact ne reconnaissait pas « identité »")
+        self.assertEqual((old.result["Status"], old.called()), ("SUCCESS", ["NOAH"]), "le generaliste traite aussi les demandes hors mots-cles")
+
+    def test_a_general_question_without_a_matching_keyword_is_handled_by_the_generalist(self):
+        r = self.chloe("Explique-moi comment mieux organiser mes journées", None, {"default": {"answer": "Voici trois pistes utiles."}})
+        self.assertEqual((r.result["Status"], r.result["PlanSource"], r.called()), ("SUCCESS", "generalist", ["NOAH"]))
 
     def test_the_legacy_switch_restores_keyword_routing_and_the_same_request_for_everyone(self):
         r = self.chloe("Je veux de la prospection de nouveaux clients et une campagne de marketing", [route_response(plan(task("T1", "lea")))],

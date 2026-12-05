@@ -54,12 +54,31 @@ class AdapterBase(unittest.TestCase):
 
     def run_adapter(self, srv, mode="auto", engine="ollama", env=None, extra=None, **kw):
         splat = adapter_splat(srv.url, mode=mode, engine=engine, **(extra or {}))
+        if "root_setup" in kw:
+            kw["extra"] = kw.pop("root_setup")
         r = Run(SCRIPT, splat=splat, env=env, **kw)
         self.addCleanup(r.cleanup)
         return r
 
 
 class ContractTests(AdapterBase):
+    def test_a_worker_can_delegate_to_a_hired_peer_and_return_the_child_trace(self):
+        def add_worker_stub(root):
+            path = os.path.join(root, "core", "runtime", "worker-runtime")
+            os.makedirs(path, exist_ok=True)
+            with open(os.path.join(path, "Invoke-Worker-AI.ps1"), "w", encoding="utf-8") as f:
+                f.write('param($WorkerId,$TaskId,$Objective,$TenantId,$ClientId,$ProjectId,$ExecutionId,$UserId,$SessionId,$TokenId,$Token,$Environment,$Mode,$Provider,$Model)\n' +
+                        '@{Status="SUCCESS";WorkerId=$WorkerId;TaskId=$TaskId;Objective=$Objective;Answer="Design livre";Provider="ollama";Model="fake";Degraded=$false;Usage=@{};Engine=@{};Files=@()} | ConvertTo-Json -Compress\n')
+
+        srv = self.serve([call("delegate_to_worker", worker="lea", objective="Prepare le visuel du produit"),
+                          {"content": "Le visuel de Léa est intégré."}])
+        r = self.run_adapter(srv, mode="native", env={"T_DELEGATION_CONTEXT": "1", "BK_WORKER_DELEGATION_MAX_HELPERS": "1",
+                                                        "BK_ALLOWED_WORKERS": "noah,lea,chloe"}, root_setup=add_worker_stub)
+        self.assertEqual(r.exit, 0, r.proc.stderr)
+        self.assertEqual(r.result["delegations"][0]["WorkerId"], "LEA")
+        self.assertEqual(r.result["delegations"][0]["Answer"], "Design livre")
+        self.assertIn("delegate_to_worker", tool_names(srv.chat_requests()[0]))
+
     def test_plain_answer_has_the_claude_adapter_contract_and_an_engine_label(self):
         srv = self.serve([{"content": "Bonjour, je suis Noah."}])
         r = self.run_adapter(srv)

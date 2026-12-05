@@ -135,6 +135,14 @@ if ($null -eq $Plan) {
         }
     }
     if ($Ids.Count -eq 0) {
+        $Greetings = @("bonjour","bonsoir","salut","bjr","bsr","coucou","cc","hello","hi","hey","yo")
+        $NormalizedRequest = (ConvertTo-BKAsciiLower $Request).Trim(" .!?`t`r`n")
+        if ($Greetings -notcontains $NormalizedRequest) {
+            $FallbackId = if ($null -eq $AllowedWorkers -or $AllowedWorkers -contains "noah") { "noah" } else { @($AllowedWorkers | Select-Object -First 1)[0] }
+            if ($FallbackId) { $Ids = @($FallbackId); $PlanSource = "generalist" }
+        }
+    }
+    if ($Ids.Count -eq 0) {
         # Repli du repli : aucune comprehension possible (pas de credit, reseau, reponse invalide...) — jamais un crash ni un silence, un texte
         # fixe honnete dans le ton de Chloe (identity.json : chaleureuse, directe, courte), utile pour une salutation comme pour une demande vague.
         $Greetings = @("bonjour","bonsoir","salut","bjr","bsr","coucou","cc","hello","hi","hey","yo")

@@ -3945,10 +3945,24 @@ async function runTask(objective, extra) {
       const needsChloe = result.Status === "NEEDS_CHLOE_VERIFICATION";
       const blocked = result.Authorized !== true;
       responseEl.className = "chat-msg chat-msg-worker" + (needsChloe ? " needs-chloe" : blocked ? " blocked" : "");
-      const statusLine = blocked ? (result.Reason || result.Status || "Bloqué") : "Exécuté";
+      const handoffs = Array.isArray(result.Delegations) ? result.Delegations : [];
+      const totalCredits = Number.isFinite(Number(result.TotalCredits)) ? Number(result.TotalCredits) : Number(result.Credits || 0);
+      const statusLine = blocked ? (result.Reason || result.Status || "Bloqué")
+        : handoffs.length ? `Exécuté avec ${handoffs.length} relais · ${totalCredits} crédit${totalCredits > 1 ? "s" : ""}` : "Exécuté";
       const answer = result.Result && result.Result.Answer ? result.Result.Answer
         : (result.ExecutionNote || (needsChloe ? "Cette action passe par le chat avec Chloé pour vérification." : "Tâche autorisée, en attente de routage vers un Worker."));
       responseEl.innerHTML = `<div class="status-line">${escapeHtml(statusLine)}</div>${renderAnswer(answer)}${engineTagHtml(result.Result && result.Result.Engine)}`;
+      if (handoffs.length) {
+        const handoffList = document.createElement("div");
+        handoffList.className = "chat-delegations";
+        handoffs.forEach((handoff) => {
+          const item = document.createElement("section");
+          item.className = "chat-delegation-result";
+          item.innerHTML = `<div class="chat-delegation-title">Passation · ${escapeHtml(workerNameById(handoff.WorkerId || ""))}</div>${renderAnswer(handoff.Answer || "Le Worker n'a pas renvoyé de réponse.")}`;
+          handoffList.appendChild(item);
+        });
+        responseEl.appendChild(handoffList);
+      }
       await loadActivity(currentWorkerId, { keepThread: true });
     }
     // Fichiers produits (telechargement) — branche Chloe (un TaskId par
@@ -3959,8 +3973,9 @@ async function runTask(objective, extra) {
       const block = renderTaskFilesBlock(result.Result.TaskId, result.Result.Files);
       if (block) turn.appendChild(block);
     }
-    if (currentWorkerId !== "chloe" && result.pendingAction) {
-      turn.appendChild(renderPendingActionCard(result.pendingAction));
+    if (currentWorkerId !== "chloe") {
+      const pendingActions = Array.isArray(result.pendingActions) ? result.pendingActions : (result.pendingAction ? [result.pendingAction] : []);
+      pendingActions.forEach((action) => turn.appendChild(renderPendingActionCard(action)));
     }
     turn.scrollIntoView({ behavior: "smooth", block: "end" });
   } catch (err) {

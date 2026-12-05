@@ -2,6 +2,7 @@
    tableaux de bord). Les textes avec valeurs inserees passent par BK_EN_FRAG
    (fragments remplaces a l'interieur de la phrase). */
 Object.assign(window.BK_EN, {
+  "Si un spécialiste de votre équipe doit intervenir, son relais consomme des crédits supplémentaires au même niveau de travail.": "If a specialist on your team needs to help, the handoff uses additional credits at the same work level.",
   "Réponse vide du serveur, réessayez.": "Empty response from the server, please try again.",
   "Réponse invalide du serveur, réessayez.": "Invalid response from the server, please try again.",
   "Mon compte (propriétaire)": "My account (owner)",

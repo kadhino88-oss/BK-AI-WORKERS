@@ -142,13 +142,18 @@ class WiredUsage(usage_mod.UsageService):
             if chloe:
                 cap = s.chloe_worker_cap(client_id, lvl)
                 workers = max(1, min(cap or 1, self._chloe_fanout(client_id)))
-            rsv = self.reserve(client_id, run.cost * workers, "mission", "MSN-" + uuid.uuid4().hex[:12].upper(), allow_partial=chloe, min_partial=run.cost)
+            else:
+                # Un Worker direct peut passer UNE sous-tache a un pair. On reserve au plus deux Worker;
+                # une reservation partielle garde la mission initiale possible si seul son cout est disponible.
+                workers = min(2, max(1, self._chloe_fanout(client_id)))
+            rsv = self.reserve(client_id, run.cost * workers, "mission", "MSN-" + uuid.uuid4().hex[:12].upper(),
+                               allow_partial=(chloe or workers > 1), min_partial=run.cost)
             if isinstance(rsv, usage_mod.UsageBlock):
                 msg = self.block_message(client_id, rsv)
                 run.blocked = self.limit_payload(client_id, msg) if isinstance(msg, UsageLimitMessage) else s.subscription_required_payload(client_id, msg)
                 return run
             run.reservation = rsv
-            if chloe and not rsv.exempt:
+            if not rsv.exempt:
                 run.workers = max(1, rsv.credits // max(1, run.cost))
         except Exception as exc:  # noqa: BLE001 - un grand livre illisible ne coupe pas la mission : le quota mensuel d'origine reste applique
             self._fail_open("mission_begin", client_id, exc)
@@ -170,6 +175,9 @@ class WiredUsage(usage_mod.UsageService):
         if isinstance(result, dict):
             ids.append(result.get("TaskId"))
             for item in (result.get("Results") or []):
+                if isinstance(item, dict):
+                    ids.append(item.get("TaskId"))
+            for item in (result.get("Delegations") or []):
                 if isinstance(item, dict):
                     ids.append(item.get("TaskId"))
         total = 0

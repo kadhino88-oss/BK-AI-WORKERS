@@ -143,6 +143,16 @@ if(Test-Path -LiteralPath $SkillRegistry -PathType Leaf){
 # AI-PROVIDER-ENGINE.ps1 revalide lui-meme le Global Security
 # Gate avant de deleguer au moteur reel. On lui donne le meme
 # contexte reel, plus les parametres metier Worker/Task/Objectif.
+$PreviousDelegationContext = $global:BKWorkerDelegationContext
+$global:BKWorkerDelegationContext = $null
+if ($env:BK_WORKER_DELEGATION_MAX_HELPERS -match '^[1-9]$') {
+    $global:BKWorkerDelegationContext = [ordered]@{
+        TenantId = $TenantId; ClientId = $ClientId; ProjectId = $ProjectId; ExecutionId = $ExecutionId
+        UserId = $UserId; SessionId = $SessionId; TokenId = $TokenId; Token = $Token
+        Environment = $Environment; Mode = $Mode; Provider = $Provider; ParentWorkerId = $WorkerId; Used = $false
+    }
+}
+try {
 & $ProviderEngine `
     -TenantId $TenantId `
     -ClientId $ClientId `
@@ -171,6 +181,11 @@ if(Test-Path -LiteralPath $SkillRegistry -PathType Leaf){
     -Provider $Provider `
     -Model $Model `
     *>&1 | Out-Null
+}
+finally {
+    $global:BKWorkerDelegationContext = $PreviousDelegationContext
+    $PreviousDelegationContext = $null
+}
 
 # Le moteur (AI-PROVIDER-ENGINE-LOCAL.ps1) est concu pour tourner en
 # script autonome : il ecrit son resultat sur disque et termine avec
@@ -228,6 +243,7 @@ $result=[ordered]@{
     SecurityStatus=$(Get-ProviderField $ProviderResult 'security_status')
     SkillCount=$SkillCount
     WorkerResolved=$WorkerExists
+    Delegations=@(@(Get-ProviderField $ProviderResult 'delegations') | Where-Object { $null -ne $_ })
 }
 
 # Moteur qui a reellement repondu { provider, model, local, failedOver, label... } (executeur de moteurs, 2026-10-25) : present SEULEMENT quand un plan de moteurs
