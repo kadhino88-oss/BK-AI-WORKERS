@@ -58,6 +58,7 @@ $ProjectRoot = if ($env:BK_ROOT) { $env:BK_ROOT } else { "C:/Users/FEUCOM/BK-AI-
 . (Join-Path $ProjectRoot "core/ai/adapters/Client-Installation.ps1")
 . (Join-Path $ProjectRoot "core/ai/adapters/Mission-Cost.ps1")
 . (Join-Path $ProjectRoot "core/integrations/Connector-Dispatch.ps1")
+. (Join-Path $ProjectRoot "core/ai/adapters/Worker-Delegation.ps1")
 
 # Modele : celui demande, sinon celui de AI-PROVIDERS.json, sinon Haiku 4.5.
 $EffectiveModel = $Model
@@ -131,6 +132,7 @@ try {
     $ToolDef = Build-ConnectorToolDefinition -ClientId $ClientId
     # Outil "memory" : memoire durable et archive illimitee de CE client (Client-Memory.ps1) ; absent pour l'essai public.
     $MemoryToolDef = if (Get-BKMemoryDir -Root $ProjectRoot -ClientId $ClientId) { Get-BKMemoryToolDefinition } else { $null }
+    $DelegationToolDef = Get-BKWorkerDelegationToolDefinition -CallerId $WorkerId -Root $ProjectRoot
     $Messages = [System.Collections.ArrayList]@()
     foreach ($Turn in (Get-BKRecentConversationTurns -Root $ProjectRoot -ClientId $ClientId -WorkerId $WorkerId)) {
         [void]$Messages.Add($Turn)
@@ -173,6 +175,10 @@ try {
     )
     if ($ToolDef) { $ToolsNew += $ToolDef; $ToolsOld += $ToolDef }
     if ($MemoryToolDef) { $ToolsNew += $MemoryToolDef; $ToolsOld += $MemoryToolDef }
+    if ($DelegationToolDef) {
+        $ToolsNew += $DelegationToolDef; $ToolsOld += $DelegationToolDef
+        $SystemBlocks[0].text += "`n`nTEAM HANDOFF: If one distinct specialist is needed, call delegate_to_worker once with a self-contained task. You will receive that Worker’s result and must integrate it into your answer. You may not delegate more than once; never delegate the whole request just to avoid your own work."
+    }
 
     $HeadersNew = @{
         "x-api-key" = $PlainKey; "anthropic-version" = "2023-06-01"
@@ -227,6 +233,7 @@ try {
     # boucle ne s'occupe que de use_connector, le seul outil qui a besoin
     # de CE code pour s'executer.
     $ConnectorActionsList = @()
+    $Delegations = @()
     $AllFileIds = @(Get-CodeExecFileIds -Resp $Response)
     $MaxIterations = if ($LevelCfg -and $LevelCfg.maxIterations) { [int]$LevelCfg.maxIterations } else { 8 }
     $Iteration = 0
@@ -243,6 +250,18 @@ try {
         $ToolResults = @()
 
         foreach ($ToolUse in $ToolUses) {
+            if ([string]$ToolUse.name -eq "delegate_to_worker") {
+                try {
+                    $Handoff = Invoke-BKWorkerDelegation -CallerId $WorkerId -WorkerId ([string]$ToolUse.input.worker) `
+                        -Objective ([string]$ToolUse.input.objective) -Root $ProjectRoot
+                    if ($Handoff.ok -and $Handoff.result) { $Delegations += $Handoff.result }
+                    $ToolResults += @{ type = "tool_result"; tool_use_id = $ToolUse.id; content = [string]$Handoff.content; is_error = (-not [bool]$Handoff.ok) }
+                }
+                catch {
+                    $ToolResults += @{ type = "tool_result"; tool_use_id = $ToolUse.id; content = "Passation refusee : $($_.Exception.Message)"; is_error = $true }
+                }
+                continue
+            }
             if ([string]$ToolUse.name -eq "memory") {
                 # Memoire du client : executee ici (lecture/ecriture de SON dossier uniquement), aucune validation humaine requise.
                 $MemOut = Invoke-BKMemoryTool -Root $ProjectRoot -ClientId $ClientId -ToolInput $ToolUse.input
@@ -373,6 +392,7 @@ if ($ExitCode -eq 0) {
         $ResultObj["connector_action"] = $ConnectorActionsList[0]
         $ResultObj["connector_actions"] = $ConnectorActionsList
     }
+    if ($Delegations.Count -gt 0) { $ResultObj["delegations"] = @($Delegations) }
     # Memoire de conversation v2 : ce tour est ajoute au fil (client, Worker) pour que le prochain message s'en souvienne.
     Add-BKConversationTurn -Root $ProjectRoot -ClientId $ClientId -WorkerId $WorkerId -TaskId $TaskId -Request $Objective -Answer $ResponseText -Files $CapturedFiles -Actions $ConnectorActionsList
     Write-Result $ResultObj

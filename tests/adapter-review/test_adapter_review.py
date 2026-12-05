@@ -21,6 +21,9 @@ CLIENT = "CLI-ADAPTER-TEST"
 DRIVER = r'''
 $ErrorActionPreference = "Stop"
 . (Join-Path $env:BK_ROOT "_test/fake_api.ps1")
+if ($env:T_DELEGATION_CONTEXT -eq "1") {
+    $global:BKWorkerDelegationContext = [ordered]@{ TenantId="TEN-T"; ClientId=$env:T_CLIENT; ProjectId="PROJ-T"; ExecutionId="EXEC-T"; UserId="USER-T"; SessionId="SESSION-T"; TokenId="TOKEN-T"; Token="FAKE-DELEGATION-TOKEN"; Environment="LIVE"; Mode="LIVE"; Provider="ANTHROPIC"; ParentWorkerId="noah"; Used=$false }
+}
 $Out = & (Join-Path $env:BK_ROOT "core/ai/adapters/ANTHROPIC-ADAPTER.ps1") `
     -ClientId $env:T_CLIENT -ProjectId "PROJ-T" -WorkerId "noah" -TaskId $env:T_TASK `
     -Objective "Prepare le brouillon et publie le post" -Model "claude-sonnet-5-5"
@@ -67,6 +70,11 @@ class Run:
                         ignore=shutil.ignore_patterns("client-credentials", "accounts", "__pycache__", "*.pyc"))
         for sub in ("_test", "memory/runtime", "runtime/tasks", "core/connectors/data"):
             os.makedirs(os.path.join(self.root, sub), exist_ok=True)
+        worker_runtime = os.path.join(self.root, "core", "runtime", "worker-runtime")
+        os.makedirs(worker_runtime, exist_ok=True)
+        with open(os.path.join(worker_runtime, "Invoke-Worker-AI.ps1"), "w", encoding="utf-8") as f:
+            f.write('param($WorkerId,$TaskId,$Objective,$TenantId,$ClientId,$ProjectId,$ExecutionId,$UserId,$SessionId,$TokenId,$Token,$Environment,$Mode,$Provider,$Model)\n' +
+                    '@{Status="SUCCESS";WorkerId=$WorkerId;TaskId=$TaskId;Objective=$Objective;Answer="Livrable delegue";Provider="anthropic";Model="test";Degraded=$false;Usage=@{};Engine=@{};Files=@()} | ConvertTo-Json -Compress\n')
         if edit:
             edit(self.root)   # retouche la COPIE de core/ (jamais le depot) : tarifs, niveaux...
         shutil.copy2(os.path.join(HERE, "fake_api.ps1"), os.path.join(self.root, "_test", "fake_api.ps1"))
@@ -134,6 +142,17 @@ class AdapterReview(unittest.TestCase):
         r = Run(*a, **k)
         self.addCleanup(r.cleanup)
         return r
+
+    def test_a_worker_can_handoff_to_an_authorized_specialist_and_integrate_the_result(self):
+        handoff = {"type": "tool_use", "id": "toolu_delegate", "name": "delegate_to_worker",
+                   "input": {"worker": "lea", "objective": "Prepare une maquette du visuel"}}
+        r = self.run_case([msg([handoff], "tool_use"), msg([text_block("J'ai intégré le livrable de Léa.")])],
+                          env={"T_DELEGATION_CONTEXT": "1", "BK_WORKER_DELEGATION_MAX_HELPERS": "1", "BK_ALLOWED_WORKERS": "noah,lea,chloe"})
+        self.assertEqual(r.result["status"], "SUCCESS")
+        self.assertEqual(r.result["delegations"][0]["WorkerId"], "LEA")
+        self.assertEqual(r.result["delegations"][0]["Answer"], "Livrable delegue")
+        self.assertEqual(r.log[0]["toolNames"].count("delegate_to_worker"), 1)
+        self.assertIn("TEAM HANDOFF", r.log[0]["systemText"])
 
     def test_system_prompt_is_a_cacheable_block_on_every_call(self):
         r = self.run_case([msg([tool_use(1, "gmail", "READ_MESSAGE", {"Id": "1"})], "tool_use"), msg([text_block("ok")])])

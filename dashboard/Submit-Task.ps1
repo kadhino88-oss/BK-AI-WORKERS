@@ -261,6 +261,25 @@ elseif (-not [string]::IsNullOrWhiteSpace($WorkerId)) {
         -Model "NONE"
 
     $WorkerResult = ($WorkerJson | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction SilentlyContinue
+    $RuntimeDir = Join-Path $Root "runtime/tasks"
+    if (-not (Test-Path -LiteralPath $RuntimeDir -PathType Container)) { New-Item -ItemType Directory -Path $RuntimeDir -Force | Out-Null }
+    $DelegationResults = @(@($WorkerResult.Delegations) | Where-Object { $null -ne $_ })
+    $DelegationCredits = 0
+    foreach ($Delegated in $DelegationResults) {
+        $DelegatedId = [string]$Delegated.TaskId
+        if ($DelegatedId -notmatch '^TASK-[A-F0-9]{32}$') { continue }
+        $DelegatedSucceeded = ([string]$Delegated.Status -eq "SUCCESS")
+        $DelegatedCredits = Get-BKMissionCredits -LevelCost $MissionCredits -WorkerResult $Delegated -Succeeded $DelegatedSucceeded
+        $DelegationCredits += $DelegatedCredits
+        $DelegatedTrace = [ordered]@{
+            TaskId = $DelegatedId; Request = [string]$Delegated.Objective; Worker = ([string]$Delegated.WorkerId).ToUpperInvariant()
+            Status = if ($DelegatedSucceeded) { "EXECUTED" } else { "SECURITY_BLOCKED" }; Authorized = $DelegatedSucceeded
+            TenantId = $TenantId; ClientId = $ClientId; ProjectId = $ProjectId; ExecutionId = $ExecutionId; UserId = $UserId
+            Environment = $Environment; Mode = $Mode; Result = $Delegated; ParentTaskId = $TaskId; DelegatedBy = $WorkerId.ToUpperInvariant()
+            CreatedAtUtc = [DateTime]::UtcNow.ToString("o"); Level = $MissionLevelName; Credits = $DelegatedCredits
+        }
+        [System.IO.File]::WriteAllText((Join-Path $RuntimeDir "$DelegatedId.json"), ($DelegatedTrace | ConvertTo-Json -Depth 20), [System.Text.UTF8Encoding]::new($false))
+    }
 
     $Result = [ordered]@{
         TaskId = $TaskId
@@ -276,9 +295,11 @@ elseif (-not [string]::IsNullOrWhiteSpace($WorkerId)) {
         Environment = $Environment
         Mode = $Mode
         Result = $WorkerResult
+        Delegations = @($DelegationResults)
         CreatedAtUtc = [DateTime]::UtcNow.ToString("o")
         Level = $MissionLevelName
         Credits = (Get-BKMissionCredits -LevelCost $MissionCredits -WorkerResult $WorkerResult -Succeeded ($null -ne $WorkerResult -and $WorkerResult.Status -eq "SUCCESS"))
+        TotalCredits = (Get-BKMissionCredits -LevelCost $MissionCredits -WorkerResult $WorkerResult -Succeeded ($null -ne $WorkerResult -and $WorkerResult.Status -eq "SUCCESS")) + $DelegationCredits
     }
 
     # Enregistre aussi une trace dans runtime/tasks/ pour que ce Worker

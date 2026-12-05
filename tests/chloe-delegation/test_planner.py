@@ -600,8 +600,11 @@ class Triage(unittest.TestCase):
         k = triage("Je veux de la prospection de nouveaux clients")
         self.assertEqual((k["ok"], k["mode"], k["source"]), (True, "mission", "keywords"))
         self.assertEqual([w["id"] for w in as_list(k["workers"])], ["alex"])
-        nothing = triage("zzz qqq")
-        self.assertEqual((nothing["mode"], as_list(nothing["workers"])), ("direct_reply", []))
+        nothing = triage("Explique-moi comment mieux organiser mes journées")
+        self.assertEqual(nothing["mode"], "mission")
+        self.assertEqual([w["id"] for w in as_list(nothing["workers"])], ["noah"])
+        greeting_without_model = triage("Bonjour")
+        self.assertEqual((greeting_without_model["mode"], greeting_without_model["directReply"]), ("direct_reply", "Bonjour ! Comment puis-je vous aider ?"))
 
 
 HOOK_DRIVER = r'''

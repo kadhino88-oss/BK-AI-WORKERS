@@ -645,6 +645,23 @@ def submit_task(worker_hint_text, worker_id="", plan_only=False, client_id="", l
             child_env["BK_MAX_WORKERS"] = str(max_workers)
         else:
             child_env.pop("BK_MAX_WORKERS", None)
+        # Une mission directe peut demander UNE passation. Le second Worker n'est propose que si le client
+        # peut payer son niveau en credits et si la reservation de session/semaine a garde un emplacement.
+        child_env.pop("BK_WORKER_DELEGATION_MAX_HELPERS", None)
+        if not is_chloe and worker_id and client_id and client_id != "CLI-TRIAL-PUBLIC":
+            try:
+                allowed_ids = get_worker_ids() if allowed_env is None else ([] if allowed_env == "-" else [x.strip().lower() for x in allowed_env.split(",") if x.strip()])
+                has_peer = any(x != str(worker_id).lower() and x != "chloe" for x in allowed_ids)
+                level_cost = level_credits(lvl) if lvl else 1
+                remaining = get_billing(client_id).get("creditsRemaining")
+                paid_slots = 2 if client_id == DASHBOARD_CLIENT_ID else (int(remaining or 0) // max(1, level_cost))
+                helper_slots = 1 if has_peer and paid_slots >= 2 else 0
+                if usage_run.workers is not None:
+                    helper_slots = min(helper_slots, max(0, int(usage_run.workers) - 1))
+                if helper_slots:
+                    child_env["BK_WORKER_DELEGATION_MAX_HELPERS"] = str(helper_slots)
+            except Exception as exc:  # noqa: BLE001 - une panne du compteur de quota désactive le relais
+                print("[delegation] capacité indisponible : " + type(exc).__name__, flush=True)
         proc = subprocess.run(
             cmd,
             capture_output=True, timeout=600, env=child_env
@@ -1360,6 +1377,9 @@ def attach_pending_action(result):
     if top_level:
         candidate_ids.append(top_level)
     for item in (result.get("Results") or []):
+        if isinstance(item, dict) and item.get("TaskId"):
+            candidate_ids.append(item["TaskId"])
+    for item in (result.get("Delegations") or []):
         if isinstance(item, dict) and item.get("TaskId"):
             candidate_ids.append(item["TaskId"])
 

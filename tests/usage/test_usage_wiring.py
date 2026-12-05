@@ -35,6 +35,7 @@ _spec.loader.exec_module(pricing_common)
 
 A, B, C = pricing_common.A, pricing_common.B, pricing_common.C
 ENT = "CLI-CUST-EEEEEEEE"
+D = "CLI-CUST-DDDDDDDD"
 START = datetime.datetime(2026, 10, 20, 8, 12, 0)          # un mardi, 08:12 UTC ; le cycle mensuel des clients ci-dessous demarre le 12
 
 
@@ -64,6 +65,7 @@ def fake_run(cmd, capture_output=True, timeout=600, env=None):
     out = cmd[cmd.index("-OutFile") + 1]
     client = cmd[cmd.index("-ClientId") + 1] if "-ClientId" in cmd else ""
     worker = cmd[cmd.index("-WorkerId") + 1] if "-WorkerId" in cmd else ""
+    request = cmd[cmd.index("-Request") + 1] if "-Request" in cmd else ""
     env = env or {}
     level = env.get("BK_MISSION_LEVEL", "")
     credits = server.level_credits(level) if level else 1
@@ -79,10 +81,19 @@ def fake_run(cmd, capture_output=True, timeout=600, env=None):
             json.dump({"TaskId": tid, "ClientId": client, "Credits": credits, "Status": "SUCCESS",
                        "CreatedAtUtc": CLOCK.dt.isoformat() + "Z"}, f)
         items.append({"TaskId": tid, "Status": "SUCCESS"})
-    result = {"TaskId": items[0]["TaskId"], "Status": "SUCCESS", "Results": items if worker.lower() == "chloe" else None}
+    delegations = []
+    if request == "simulate delegated task" and env.get("BK_WORKER_DELEGATION_MAX_HELPERS") == "1":
+        delegated_id = "TASK-" + uuid.uuid4().hex.upper()
+        with open(os.path.join(server.TASKS_DIR, delegated_id + ".json"), "w", encoding="utf-8") as f:
+            json.dump({"TaskId": delegated_id, "ClientId": client, "Credits": credits, "Status": "SUCCESS",
+                       "CreatedAtUtc": CLOCK.dt.isoformat() + "Z"}, f)
+        delegations.append({"TaskId": delegated_id, "WorkerId": "LEA"})
+    result = {"TaskId": items[0]["TaskId"], "Status": "SUCCESS", "Results": items if worker.lower() == "chloe" else None,
+              "Delegations": delegations}
     with open(out, "w", encoding="utf-8") as f:
         json.dump(result, f)
-    RUNS.append({"client": client, "worker": worker, "level": level, "credits": credits, "maxWorkers": max_workers, "count": count})
+    RUNS.append({"client": client, "worker": worker, "level": level, "credits": credits, "maxWorkers": max_workers, "count": count,
+                 "delegationSlots": env.get("BK_WORKER_DELEGATION_MAX_HELPERS")})
     return subprocess.CompletedProcess(cmd, 0, b"", b"")
 
 
@@ -154,6 +165,25 @@ def run():
     pub = USAGE.public_limits()
     check("GET /api/usage-limits : enforced false, plafonds par forfait", pub["enforced"] is False and pub["plans"]["equipe"]["session"] == 83
           and pub["plans"]["solo"]["week"] == 57 and "essai" not in pub["plans"] and "starter" not in pub["plans"], pub)
+
+    # Le relais direct est reserve et facture comme un Worker supplementaire, avec une limite stricte a une passation.
+    set_mode("1")
+    fresh_client(D, "equipe")
+    RUNS.clear()
+    delegated = server.submit_task("simulate delegated task", worker_id="alex", client_id=D, level="equilibre")
+    delegation_ledger = ledger(D)
+    check("passation directe seulement quand deux Workers peuvent etre payes", RUNS[-1]["delegationSlots"] == "1", RUNS[-1])
+    check("Worker deleguant + Worker pair : 12 credits debites et reservation liberee",
+          len(delegated.get("Delegations") or []) == 1 and delegation_ledger["month"]["used"] == 12
+          and not delegation_ledger["reservations"], delegation_ledger)
+
+    set_mode("0")
+    fresh_client(D, "pro")
+    pricing_common.write_task(server, D, 1249, created=CLOCK.dt.isoformat() + "Z")
+    USAGE._scan_cache = (None, None, None)
+    RUNS.clear()
+    server.submit_task("simulate delegated task", worker_id="alex", client_id=D, level="rapide")
+    check("un seul credit restant : aucun Worker supplementaire n'est propose", RUNS[-1]["delegationSlots"] is None, RUNS[-1])
 
     # ----------------------------------------------------------------------------------------------------------------------------------------
     print("\n== shadow : le grand livre tourne, rien n'est refuse ==")

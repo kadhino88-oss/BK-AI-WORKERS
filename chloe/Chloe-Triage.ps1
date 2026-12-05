@@ -31,7 +31,22 @@ try {
     $Source = if ($Plan) { "model" } else { "keywords" }
     if ($null -eq $Plan) {
         $Ids = @(Get-BKChloeKeywordWorkers -Request $Request -RoutingConfig $Routing -FoldAccents)
-        $Plan = if ($Ids.Count -gt 0) { New-BKChloeSimplePlan -Request $Request -WorkerIds $Ids -Source "keywords" } else { [ordered]@{ mode = "direct_reply"; why = ""; subtasks = @() } }
+        if ($Ids.Count -gt 0) {
+            $Plan = New-BKChloeSimplePlan -Request $Request -WorkerIds $Ids -Source "keywords"
+        } else {
+            $Greetings = @("bonjour", "bonsoir", "salut", "bjr", "bsr", "coucou", "cc", "hello", "hi", "hey", "yo")
+            $NormalizedRequest = (ConvertTo-BKAsciiLower $Request).Trim(" .!?`t`r`n")
+            if ($Greetings -contains $NormalizedRequest) {
+                $Plan = [ordered]@{ mode = "direct_reply"; why = "Salutation"; directReply = "Bonjour ! Comment puis-je vous aider ?"; subtasks = @() }
+            } else {
+                $FallbackId = if ($null -eq $Allowed -or $Allowed -contains "noah") { "noah" } else { @($Allowed | Select-Object -First 1)[0] }
+                if ($FallbackId) {
+                    $Plan = New-BKChloeSimplePlan -Request $Request -WorkerIds @($FallbackId) -Source "generalist"
+                } else {
+                    $Plan = [ordered]@{ mode = "direct_reply"; why = "Aucun Worker disponible"; directReply = "Aucun Worker n'est disponible sur votre forfait pour le moment."; subtasks = @() }
+                }
+            }
+        }
     }
     $Level = if ($env:BK_MISSION_LEVEL -match '^[a-z]{3,20}$') { [string]$env:BK_MISSION_LEVEL } else { "" }
     $LevelCredits = 1
