@@ -75,8 +75,8 @@ bash deploy/backup.sh                                   # test manuel
 Sauvegarde chaque nuit à 3h30, gardée 14 jours (`BK_BACKUP_KEEP`). Le script archive
 le volume applicatif `bkdata` et le volume `portfolio_state` s'il existe. Les archives
 restent non chiffrées sur le VPS : avant toute utilisation avec des rapports sensibles,
-prévoir une copie chiffrée hors serveur et tester la restauration. OVH ajoute sa propre
-sauvegarde quotidienne du VPS ; garde aussi une copie hors serveur (`scp` vers ton PC) :
+prévoir une copie chiffrée hors serveur. OVH ajoute sa propre sauvegarde quotidienne du VPS ;
+garde aussi une copie hors serveur (`scp` vers ton PC) :
 les sauvegardes du même serveur ne protègent pas d'une perte du serveur.
 
 ## Page de statut, sonde et incidents (2026-10-07)
