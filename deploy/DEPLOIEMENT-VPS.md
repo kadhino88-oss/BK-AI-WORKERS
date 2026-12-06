@@ -72,9 +72,12 @@ Le code est resynchronisé ; l'état (missions, profil, sécurité, facturation)
 bash deploy/backup.sh                                   # test manuel
 ( crontab -l 2>/dev/null; echo "30 3 * * * cd $HOME/BK-AI-WORKERS && bash deploy/backup.sh >> /var/log/bk-backup.log 2>&1" ) | crontab -
 ```
-Sauvegarde chaque nuit à 3h30, gardée 14 jours (`BK_BACKUP_KEEP`). OVH ajoute sa propre
-sauvegarde quotidienne du VPS ; garde aussi une copie de temps en temps hors du serveur
-(`scp` vers ton PC) : les sauvegardes du même serveur ne protègent pas d'une perte du serveur.
+Sauvegarde chaque nuit à 3h30, gardée 14 jours (`BK_BACKUP_KEEP`). Le script archive
+le volume applicatif `bkdata` et le volume `portfolio_state` s'il existe. Les archives
+restent non chiffrées sur le VPS : avant toute utilisation avec des rapports sensibles,
+prévoir une copie chiffrée hors serveur et tester la restauration. OVH ajoute sa propre
+sauvegarde quotidienne du VPS ; garde aussi une copie hors serveur (`scp` vers ton PC) :
+les sauvegardes du même serveur ne protègent pas d'une perte du serveur.
 
 ## Page de statut, sonde et incidents (2026-10-07)
 - `https://ton-domaine/status.html` et `/api/status` : mesure réelle toutes les 60 s faite par le serveur lui-même (application, fichiers d'état, joignabilité réseau du fournisseur d'IA, sans appel facturé). Les agrégats quotidiens sont dans `memory/runtime/status/` (volume `bkdata`, 90 jours). Rien n'est reconstitué avant le premier échantillon.

@@ -55,8 +55,10 @@ vérifiés. Le statut observe ne signifie pas une mission réalisée.
 - Un appel ambigu après coupure est marqué unknown et n'est pas rejoué dans le
   même cycle. Contrôler les traces du serveur avant toute relance manuelle.
 - Ne pas exposer le volume ni le répertoire de clés via HTTP. Les rapports
-  peuvent contenir des données professionnelles. Prévoir une sauvegarde locale
-  chiffrée, une rétention et une procédure de suppression avant production.
+  peuvent contenir des données professionnelles. `deploy/backup.sh` inclut le
+  volume `portfolio_state` s'il existe, mais les archives restent non chiffrées
+  sur le même VPS. Avant production, prévoir une sauvegarde chiffrée hors serveur,
+  une rétention et une procédure de suppression, puis tester la restauration.
 - Arrêter les six services avec docker compose ... --profile portfolio stop
   portfolio-alex portfolio-lucas portfolio-maya portfolio-noah portfolio-dario portfolio-yanis.
   Ne pas utiliser down -v : ne pas supprimer les données historiques.
