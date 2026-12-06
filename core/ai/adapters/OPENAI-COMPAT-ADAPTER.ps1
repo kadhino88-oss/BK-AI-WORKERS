@@ -584,7 +584,7 @@ if ($ExitCode -eq 0) {
         $ResultObj["connector_actions"] = $ConnectorActionsList
     }
     if ($Script:DelegationsList.Count -gt 0) { $ResultObj["delegations"] = @($Script:DelegationsList) }
-    Add-BKConversationTurn -Root $ProjectRoot -ClientId $ClientId -WorkerId $WorkerId -TaskId $TaskId -Request $Objective -Answer $ResponseText -Files $FileState.Files -Actions $ConnectorActionsList
+    Add-BKConversationTurn -Root $ProjectRoot -ClientId $ClientId -WorkerId $WorkerId -TaskId $TaskId -Request $Objective -Answer $ResponseText -Files $FileState.Files -Actions $ConnectorActionsList -Delegations $Script:DelegationsList
     Write-Result $ResultObj
     exit 0
 }

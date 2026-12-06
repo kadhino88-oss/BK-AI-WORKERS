@@ -394,7 +394,7 @@ if ($ExitCode -eq 0) {
     }
     if ($Delegations.Count -gt 0) { $ResultObj["delegations"] = @($Delegations) }
     # Memoire de conversation v2 : ce tour est ajoute au fil (client, Worker) pour que le prochain message s'en souvienne.
-    Add-BKConversationTurn -Root $ProjectRoot -ClientId $ClientId -WorkerId $WorkerId -TaskId $TaskId -Request $Objective -Answer $ResponseText -Files $CapturedFiles -Actions $ConnectorActionsList
+    Add-BKConversationTurn -Root $ProjectRoot -ClientId $ClientId -WorkerId $WorkerId -TaskId $TaskId -Request $Objective -Answer $ResponseText -Files $CapturedFiles -Actions $ConnectorActionsList -Delegations $Delegations
     Write-Result $ResultObj
     exit 0
 }

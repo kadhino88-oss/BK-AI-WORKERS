@@ -886,8 +886,8 @@
               <div id="install-panel" class="iw-panel" aria-live="polite"></div>
             </div>
 
-            <div class="profile-block">
-              <div class="block-title">Confier une mission</div>
+            <div class="profile-block conversation-block">
+              <div class="block-title">Discussion avec ce Worker</div>
               <div class="level-picker" id="level-picker" role="radiogroup" aria-label="Niveau de travail" hidden></div>
               <p class="worker-handoff-note">Si un spécialiste de votre équipe doit intervenir, son relais consomme des crédits supplémentaires au même niveau de travail.</p>
               <div class="engine-line" id="engine-line" hidden>
@@ -895,12 +895,35 @@
                 <button type="button" class="engine-more-btn" id="engine-more-btn" aria-expanded="false" hidden>Ce que ce moteur sait faire</button>
                 <div class="engine-details" id="engine-details" hidden></div>
               </div>
-              <form id="task-form" class="task-form">
-                <input id="task-input" type="text" placeholder="Ex: prépare une stratégie de prospection pour un nouveau client" autocomplete="off">
-                <button type="submit">Envoyer</button>
-              </form>
-              <div id="task-error" class="task-error" hidden></div>
-              <div id="task-result" class="task-result" hidden></div>
+              <div class="conversation-shell">
+                <aside class="conversation-sidebar" aria-label="Vos discussions">
+                  <button type="button" id="conversation-new" class="conversation-new">＋ Nouvelle discussion</button>
+                  <div class="conversation-list-heading">Récentes</div>
+                  <div id="conversation-list" class="conversation-list"></div>
+                  <button type="button" id="conversation-memory-toggle" class="conversation-memory-toggle">Mémoire partagée</button>
+                  <div id="conversation-memory-panel" class="conversation-memory-panel" hidden></div>
+                </aside>
+                <section class="conversation-main">
+                  <header class="conversation-header">
+                    <div class="conversation-avatar" id="conversation-avatar">BK</div>
+                    <div class="conversation-header-copy"><strong id="conversation-title">Nouvelle discussion</strong><span id="conversation-subtitle">Mémoire privée à votre équipe</span></div>
+                  </header>
+                  <div id="conversation-empty" class="conversation-empty">
+                    <div class="conversation-empty-mark">✳</div>
+                    <h2>Que souhaitez-vous accomplir ?</h2>
+                    <p>Écrivez naturellement. Ce Worker garde le fil, utilise la mémoire de votre équipe et peut passer le relais à un spécialiste.</p>
+                  </div>
+                  <div id="task-result" class="task-result" hidden></div>
+                  <div id="task-error" class="task-error" hidden></div>
+                  <form id="task-form" class="task-form conversation-composer">
+                    <textarea id="task-input" rows="1" placeholder="Écrivez à ce Worker…" autocomplete="off"></textarea>
+                    <div class="conversation-composer-footer">
+                      <span>La mémoire durable est partagée entre les Workers de votre équipe.</span>
+                      <button type="submit" aria-label="Envoyer le message">Envoyer <span aria-hidden="true">↑</span></button>
+                    </div>
+                  </form>
+                </section>
+              </div>
             </div>
 
             <div class="profile-block pj-launch" id="pj-launch-block" hidden></div>

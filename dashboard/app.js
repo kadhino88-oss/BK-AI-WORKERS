@@ -18,6 +18,9 @@ const backBtn = document.getElementById("back-btn");
 const searchInput = document.getElementById("worker-search");
 
 let currentWorkerId = null;
+let currentConversationId = "";
+let currentConversationWorkerId = "";
+const conversationSelections = Object.create(null);
 let allWorkers = [];
 let chloeData = null;
 let activeCategory = "ALL";
@@ -3148,6 +3151,7 @@ async function openWorkerProfile(workerId) {
   loadInstallPanel(workerId);          // « Installer ce Worker » ou « Embaucher ce Worker » selon le forfait
   window.BKProjects?.onWorkerProfile(workerId);   // « Lancer un projet » (project_ui.js, seulement si les projets sont actifs)
   await loadActivity(workerId);
+  await loadConversationList(workerId);
 }
 
 async function openChloeProfile() {
@@ -3162,6 +3166,201 @@ async function openChloeProfile() {
   document.getElementById("profile-role").textContent = "Orchestratrice — comprend, répartit, vérifie";
   document.getElementById("activity-block").hidden = false;
   await loadActivity("chloe");
+  await loadConversationList("chloe");
+}
+
+function conversationStorageKey(workerId) { return `bk_conversation_${String(workerId || "").toLowerCase()}`; }
+
+function renderConversationList(items) {
+  const list = document.getElementById("conversation-list");
+  list.innerHTML = "";
+  items.forEach((conversation) => {
+    const row = document.createElement("div");
+    row.className = "conversation-list-row" + (conversation.conversationId === currentConversationId ? " active" : "");
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "conversation-list-item";
+    open.textContent = conversation.title || "Nouvelle discussion";
+    open.title = open.textContent;
+    open.addEventListener("click", () => selectConversation(currentConversationWorkerId, conversation.conversationId));
+    row.appendChild(open);
+    if (!conversation.legacy) {
+      const menu = document.createElement("button");
+      menu.type = "button";
+      menu.className = "conversation-menu-trigger";
+      menu.setAttribute("aria-label", "Options de la discussion");
+      menu.textContent = "···";
+      const actions = document.createElement("div");
+      actions.className = "conversation-row-actions";
+      actions.hidden = true;
+      const rename = document.createElement("button");
+      rename.type = "button"; rename.textContent = "Renommer";
+      rename.addEventListener("click", () => {
+        const title = window.prompt("Renommer la discussion", conversation.title || "");
+        if (title === null || !title.trim()) return;
+        renameConversation(currentConversationWorkerId, conversation.conversationId, title.trim());
+      });
+      const remove = document.createElement("button");
+      remove.type = "button"; remove.textContent = "Supprimer";
+      remove.addEventListener("click", () => deleteConversation(currentConversationWorkerId, conversation.conversationId));
+      actions.append(rename, remove);
+      menu.addEventListener("click", () => { actions.hidden = !actions.hidden; });
+      row.appendChild(menu);
+      row.appendChild(actions);
+    }
+    list.appendChild(row);
+  });
+}
+
+async function loadConversationList(workerId, preferredId = "") {
+  currentConversationWorkerId = String(workerId || "").toLowerCase();
+  currentConversationId = "";
+  document.getElementById("conversation-avatar").textContent = workerNameById(workerId).slice(0, 1).toUpperCase();
+  document.getElementById("conversation-title").textContent = "Chargement des discussions…";
+  document.getElementById("conversation-subtitle").textContent = "Mémoire privée à votre équipe";
+  document.getElementById("task-result").innerHTML = "";
+  document.getElementById("task-result").hidden = true;
+  document.getElementById("conversation-empty").hidden = false;
+  if (!accountAuthenticated) {
+    document.getElementById("conversation-title").textContent = "Nouvelle discussion";
+    document.getElementById("conversation-list").innerHTML = "";
+    return;
+  }
+  let data;
+  try { data = await fetchJson(`/api/workers/${encodeURIComponent(workerId)}/conversations`); }
+  catch { data = { conversations: [] }; }
+  let items = Array.isArray(data.conversations) ? data.conversations : [];
+  if (!items.length) {
+    try {
+      const created = await fetchJson(`/api/workers/${encodeURIComponent(workerId)}/conversations`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "Nouvelle discussion" }),
+      });
+      if (created.conversationId) items = [created];
+    } catch { /* Le panneau public reste utilisable après connexion. */ }
+  }
+  renderConversationList(items);
+  const saved = preferredId || conversationSelections[workerId] || (() => {
+    try { return localStorage.getItem(conversationStorageKey(workerId)) || ""; } catch { return ""; }
+  })();
+  const selected = items.find((item) => item.conversationId === saved) || items[0];
+  if (selected) await selectConversation(workerId, selected.conversationId, items);
+}
+
+async function selectConversation(workerId, conversationId, knownItems) {
+  currentConversationWorkerId = String(workerId || "").toLowerCase();
+  currentConversationId = String(conversationId || "");
+  conversationSelections[currentConversationWorkerId] = currentConversationId;
+  try { localStorage.setItem(conversationStorageKey(currentConversationWorkerId), currentConversationId); } catch { /* stockage local facultatif */ }
+  let items = knownItems;
+  if (!items) {
+    try { items = (await fetchJson(`/api/workers/${encodeURIComponent(workerId)}/conversations`)).conversations || []; }
+    catch { items = []; }
+  }
+  const selected = items.find((item) => item.conversationId === conversationId);
+  document.getElementById("conversation-title").textContent = selected?.title || "Discussion";
+  document.getElementById("conversation-avatar").textContent = workerNameById(workerId).slice(0, 1).toUpperCase();
+  renderConversationList(items);
+  const thread = document.getElementById("task-result");
+  thread.innerHTML = "";
+  document.getElementById("conversation-empty").hidden = false;
+  if (!accountAuthenticated) return;
+  try {
+    const data = await fetchJson(`/api/workers/${encodeURIComponent(workerId)}/conversations/${encodeURIComponent(conversationId)}`);
+    for (const message of (data.messages || [])) {
+      const turn = document.createElement("div");
+      turn.className = "chat-turn";
+      turn.innerHTML = `<div class="chat-msg chat-msg-user">${escapeHtml(message.request || "")}</div><div class="chat-msg chat-msg-worker"><div class="status-line">${escapeHtml(workerNameById(workerId))}</div>${renderAnswer(message.answer || "")}</div>`;
+      if (Array.isArray(message.delegations) && message.delegations.length) {
+        const relays = document.createElement("div"); relays.className = "chat-delegations";
+        message.delegations.forEach((handoff) => {
+          const card = document.createElement("section"); card.className = "chat-delegation-result";
+          card.innerHTML = `<div class="chat-delegation-title">Passation · ${escapeHtml(workerNameById(handoff.workerId || ""))}</div>${renderAnswer(handoff.answer || "")}`;
+          relays.appendChild(card);
+        });
+        turn.querySelector(".chat-msg-worker").appendChild(relays);
+      }
+      const files = renderTaskFilesBlock(message.taskId, message.files);
+      if (files) turn.appendChild(files);
+      if (message.pendingAction) turn.appendChild(renderPendingActionCard(message.pendingAction));
+      thread.appendChild(turn);
+    }
+  } catch { /* Une conversation vide reste prête à recevoir un message. */ }
+  const empty = thread.children.length === 0;
+  thread.hidden = empty;
+  document.getElementById("conversation-empty").hidden = !empty;
+  thread.scrollTop = thread.scrollHeight;
+}
+
+async function refreshConversationList(workerId = currentWorkerId) {
+  if (!accountAuthenticated || !workerId) return;
+  try {
+    const items = (await fetchJson(`/api/workers/${encodeURIComponent(workerId)}/conversations`)).conversations || [];
+    renderConversationList(items);
+    const selected = items.find((item) => item.conversationId === currentConversationId);
+    if (selected) document.getElementById("conversation-title").textContent = selected.title || "Discussion";
+  } catch { /* l'échange déjà affiché reste disponible */ }
+}
+
+async function createConversation(workerId = currentWorkerId) {
+  if (!accountAuthenticated) { requireAccount(() => createConversation(workerId)); return; }
+  try {
+    const created = await fetchJson(`/api/workers/${encodeURIComponent(workerId)}/conversations`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "Nouvelle discussion" }),
+    });
+    if (!created.conversationId) return;
+    const items = (await fetchJson(`/api/workers/${encodeURIComponent(workerId)}/conversations`)).conversations || [];
+    await selectConversation(workerId, created.conversationId, items);
+    document.getElementById("task-input").focus();
+  } catch (error) {
+    const message = document.getElementById("task-error"); message.textContent = error.message || "Impossible de créer la discussion."; message.hidden = false;
+  }
+}
+
+async function renameConversation(workerId, conversationId, title) {
+  const saved = await fetchJson(`/api/workers/${encodeURIComponent(workerId)}/conversations/${encodeURIComponent(conversationId)}/rename`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title }),
+  });
+  if (saved.conversationId) await loadConversationList(workerId, conversationId);
+}
+
+async function deleteConversation(workerId, conversationId) {
+  if (!window.confirm("Supprimer définitivement cette discussion ?")) return;
+  try {
+    await fetchJson(`/api/workers/${encodeURIComponent(workerId)}/conversations/${encodeURIComponent(conversationId)}/delete`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+    });
+    try { localStorage.removeItem(conversationStorageKey(workerId)); } catch { /* facultatif */ }
+    await loadConversationList(workerId);
+  } catch (error) {
+    const box = document.getElementById("task-error"); box.textContent = error.message || "Suppression impossible."; box.hidden = false;
+  }
+}
+
+async function toggleConversationMemory() {
+  const panel = document.getElementById("conversation-memory-panel");
+  if (!panel.hidden) { panel.hidden = true; return; }
+  panel.hidden = false;
+  panel.innerHTML = '<div class="memory-panel-loading">Chargement de la mémoire…</div>';
+  try {
+    const data = await fetchJson("/api/memory");
+    const notes = Array.isArray(data.notes) ? data.notes : [];
+    panel.innerHTML = `<div class="memory-panel-intro">Notes durables partagées avec tous vos Workers.</div>${notes.length ? "" : '<div class="memory-panel-empty">Aucune note pour le moment. Les Workers peuvent retenir vos préférences et décisions importantes.</div>'}`;
+    notes.forEach((note) => {
+      const card = document.createElement("details"); card.className = "memory-note-card";
+      const summary = document.createElement("summary"); summary.textContent = note.description || note.name; card.appendChild(summary);
+      const content = document.createElement("p"); content.textContent = note.content || ""; card.appendChild(content);
+      const forget = document.createElement("button"); forget.type = "button"; forget.className = "memory-note-delete"; forget.textContent = "Oublier";
+      forget.addEventListener("click", async () => {
+        if (!window.confirm("Oublier cette note pour tous les Workers de votre équipe ?")) return;
+        await fetchJson("/api/memory/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: note.name }) });
+        card.remove();
+      });
+      card.appendChild(forget);
+      panel.appendChild(card);
+    });
+  } catch {
+    panel.innerHTML = '<div class="memory-panel-empty">La mémoire est accessible après connexion.</div>';
+  }
 }
 
 // opts.keepThread : ne reconstruit PAS le fil de discussion (seulement le panneau "Activite recente"). Utilise juste apres une
@@ -3195,13 +3394,8 @@ async function loadActivity(workerId, opts = {}) {
       el.appendChild(item);
     });
   }
-
-  // Rejoue les vraies missions deja enregistrees dans le fil de
-  // discussion — sans ca, actualiser la page (ou juste rouvrir la
-  // fiche) faisait perdre toute la conversation, alors qu'elle existe
-  // bien cote serveur (signale par Kader, 2026-09-24). Le fil garde
-  // uniquement CE que le serveur a reellement enregistre, rien de plus.
   if (opts.keepThread) return;
+  // Compatibilité avec les anciens fils avant l'activation des canaux nommés.
   const threadEl = document.getElementById("task-result");
   threadEl.innerHTML = "";
   if (data.activity && data.activity.length > 0) {
@@ -3212,13 +3406,9 @@ async function loadActivity(workerId, opts = {}) {
       const cls = a.authorized === false ? "blocked" : (a.status === "NEEDS_CHLOE_VERIFICATION" ? "needs-chloe" : "");
       const statusLine = a.authorized === false ? (a.status || "Bloqué") : "Exécuté";
       const answer = a.answer || a.executionNote || "Aucune réponse enregistrée.";
-      turn.innerHTML = `
-        <div class="chat-msg chat-msg-user">${escapeHtml(a.request || "")}</div>
-        <div class="chat-msg chat-msg-worker ${cls}"><div class="status-line">${escapeHtml(statusLine)}</div>${renderAnswer(answer)}${engineTagHtml(a.engine)}</div>
-      `;
+      turn.innerHTML = `<div class="chat-msg chat-msg-user">${escapeHtml(a.request || "")}</div><div class="chat-msg chat-msg-worker ${cls}"><div class="status-line">${escapeHtml(statusLine)}</div>${renderAnswer(answer)}${engineTagHtml(a.engine)}</div>`;
       const replayFiles = renderTaskFilesBlock(a.taskId, a.files);
       if (replayFiles) turn.appendChild(replayFiles);
-      // Action preparee mais pas encore validee (le fichier PENDING-ACTION existe encore) : la carte revient apres un rechargement.
       if (a.pendingAction) turn.appendChild(renderPendingActionCard(a.pendingAction));
       threadEl.appendChild(turn);
     });
@@ -3891,7 +4081,11 @@ async function runTask(objective, extra) {
     // (envoi + interrogation : submitMissionAndWait, partage avec l'essai a
     // blanc de l'assistant d'installation.)
     const missionWorkerId = currentWorkerId;
-    const outcome = await submitMissionAndWait(missionWorkerId, objective, (job) => updateMissionProgress(responseEl, job), extra);
+    if (!currentConversationId || currentConversationWorkerId !== String(missionWorkerId).toLowerCase()) {
+      await loadConversationList(missionWorkerId);
+    }
+    const missionExtra = Object.assign({}, extra || {}, currentConversationId ? { conversationId: currentConversationId } : {});
+    const outcome = await submitMissionAndWait(missionWorkerId, objective, (job) => updateMissionProgress(responseEl, job), missionExtra);
 
     if (outcome.accountRequired) {
       turn.remove();
@@ -3964,6 +4158,7 @@ async function runTask(objective, extra) {
         responseEl.appendChild(handoffList);
       }
       await loadActivity(currentWorkerId, { keepThread: true });
+      await refreshConversationList(currentWorkerId);
     }
     // Fichiers produits (telechargement) — branche Chloe (un TaskId par
     // Worker dans Results[]) ou branche directe (result.Result.TaskId).
@@ -5961,8 +6156,17 @@ document.getElementById("task-form").addEventListener("submit", async (e) => {
   btn.textContent = "Traitement...";
   await runTask(objective);
   btn.disabled = false;
-  btn.textContent = "Envoyer";
+  btn.innerHTML = 'Envoyer <span aria-hidden="true">↑</span>';
   input.focus();
+});
+
+document.getElementById("conversation-new").addEventListener("click", () => createConversation());
+document.getElementById("conversation-memory-toggle").addEventListener("click", toggleConversationMemory);
+document.getElementById("task-input").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    document.getElementById("task-form").requestSubmit();
+  }
 });
 
 // ---------- BOITE DE PROMPT (hero) ----------

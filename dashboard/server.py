@@ -28,6 +28,7 @@ import trust_pages
 import installations as inst
 import usage_wiring
 import provider_router
+import conversations as conversation_store
 
 # ---------------------------------------------------------------------
 # Ecritures concurrentes (2026-09-28) : le serveur traite les requetes en
@@ -557,7 +558,7 @@ def detect_reply_language(text):
     return None
 
 
-def submit_task(worker_hint_text, worker_id="", plan_only=False, client_id="", level=None, chloe_mode=None):
+def submit_task(worker_hint_text, worker_id="", plan_only=False, client_id="", level=None, chloe_mode=None, conversation_id=""):
     """Appelle le vrai pipeline via Submit-Task.ps1 (PowerShell).
     Le resultat est ecrit par le script dans un fichier temporaire
     dedie (evite tout parsing fragile de stdout, pollue par les
@@ -596,6 +597,10 @@ def submit_task(worker_hint_text, worker_id="", plan_only=False, client_id="", l
         if client_id:
             cmd += ["-ClientId", client_id]
         child_env = dict(os.environ)
+        if conversation_id and conversation_store.conversation_exists(ROOT, client_id, str(worker_id or "chloe").lower(), conversation_id):
+            child_env["BK_CONVERSATION_ID"] = conversation_id
+        else:
+            child_env.pop("BK_CONVERSATION_ID", None)
         reply_lang = detect_reply_language(worker_hint_text)
         if reply_lang:
             child_env["BK_REPLY_LANG"] = reply_lang
@@ -887,7 +892,7 @@ def submit_task_limited(objective, **kw):
         _async_release(cid)
 
 
-def submit_task_async(objective, worker_id="", client_id="", plan_only=False, level=None, chloe_mode=None):
+def submit_task_async(objective, worker_id="", client_id="", plan_only=False, level=None, chloe_mode=None, conversation_id=""):
     """Lance une mission en arriere-plan, renvoie un jobId a interroger.
     Le job (runtime/async-jobs/<jobId>.json) passe de RUNNING a DONE/ERROR.
     IMPORTANT : le job n'est PAS un TASK-*.json -> aucun double comptage de
@@ -926,7 +931,8 @@ def submit_task_async(objective, worker_id="", client_id="", plan_only=False, le
         try:
             _JOB_CONTEXT.job_id = job_id
             result = submit_task(objective, worker_id=worker_id,
-                                 plan_only=plan_only, client_id=client_id, level=level, **({"chloe_mode": chloe_mode} if chloe_mode else {}))
+                                 plan_only=plan_only, client_id=client_id, level=level, conversation_id=conversation_id,
+                                 **({"chloe_mode": chloe_mode} if chloe_mode else {}))
             if not plan_only:
                 try:
                     result = attach_pending_action(result)
@@ -5385,6 +5391,34 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_account_required()
                 return
             self._send_json(installations_payload(client_id))
+        elif path.startswith("/api/workers/") and "/conversations" in path:
+            parts = path.strip("/").split("/")
+            wid = parts[2].lower() if len(parts) >= 4 and parts[0:2] == ["api", "workers"] else ""
+            if wid not in get_worker_ids() and wid != "chloe":
+                self._send_json({"error": "UNKNOWN_WORKER"}, 404)
+                return
+            client_id = self._resolve_client_id()
+            if not client_id:
+                self._send_account_required()
+                return
+            block = worker_block(client_id, wid)
+            if block:
+                self._send_json(block, 403)
+                return
+            if len(parts) == 4 and parts[3] == "conversations":
+                self._send_json({"conversations": conversation_store.list_conversations(ROOT, client_id, wid)})
+                return
+            if len(parts) == 5 and parts[3] == "conversations":
+                messages = conversation_store.read_messages(ROOT, client_id, wid, parts[4])
+                if messages is None:
+                    self._send_json({"error": "CONVERSATION_NOT_FOUND"}, 404)
+                    return
+                for message in messages:
+                    if message.get("taskId"):
+                        message["pendingAction"] = attach_pending_action({"TaskId": message["taskId"]}).get("pendingAction")
+                self._send_json({"messages": messages})
+                return
+            self._send_json({"error": "NOT_FOUND"}, 404)
         elif path.startswith("/api/workers/") and path.endswith("/activity"):
             wid = path.split("/")[3]
             if wid not in get_worker_ids() and wid != "chloe":
@@ -5798,6 +5832,39 @@ class Handler(BaseHTTPRequestHandler):
         if PROJECTS_API.handle_post(self, path, parsed):  # projets (dormant : BK_PROJECTS=1)
             return
 
+        parts = path.strip("/").split("/")
+        if len(parts) in (4, 6) and parts[:2] == ["api", "workers"] and parts[3] == "conversations":
+            wid = parts[2].lower()
+            if wid not in get_worker_ids() and wid != "chloe":
+                self._send_json({"error": "UNKNOWN_WORKER"}, 404)
+                return
+            client_id = self._resolve_client_id()
+            if not client_id:
+                self._send_account_required()
+                return
+            block = worker_block(client_id, wid)
+            if block:
+                self._send_json(block, 403)
+                return
+            body = self._read_json_limited(8192)
+            if body is None:
+                return
+            if len(parts) == 4:
+                item = conversation_store.create_conversation(ROOT, client_id, wid, body.get("title", ""))
+                self._send_json(item or {"error": "INVALID_CONVERSATION"}, 201 if item else 400)
+                return
+            conversation_id, action = parts[4], parts[5]
+            if action == "rename":
+                item = conversation_store.rename_conversation(ROOT, client_id, wid, conversation_id, body.get("title", ""))
+                self._send_json(item or {"error": "CONVERSATION_NOT_FOUND"}, 200 if item else 404)
+                return
+            if action == "delete":
+                deleted = conversation_store.delete_conversation(ROOT, client_id, wid, conversation_id)
+                self._send_json({"ok": deleted} if deleted else {"error": "CONVERSATION_NOT_FOUND"}, 200 if deleted else 404)
+                return
+            self._send_json({"error": "NOT_FOUND"}, 404)
+            return
+
         if path == "/api/gate/login":
             # Route publique : taille du corps plafonnee (413 au-dela), un
             # Content-Length absurde ou non numerique ne doit ni lever
@@ -6124,7 +6191,12 @@ class Handler(BaseHTTPRequestHandler):
             if not objective:
                 self._send_json({"error": "OBJECTIVE_REQUIRED"}, 400)
                 return
-            res = submit_task_async(objective, worker_id="chloe", client_id=client_id, level=body.get("level"), chloe_mode=_chloe_mode_of(body))
+            conversation_id = str(body.get("conversationId") or "")
+            if conversation_id and not conversation_store.conversation_exists(ROOT, client_id, "chloe", conversation_id):
+                self._send_json({"error": "CONVERSATION_NOT_FOUND"}, 404)
+                return
+            res = submit_task_async(objective, worker_id="chloe", client_id=client_id, level=body.get("level"),
+                                    chloe_mode=_chloe_mode_of(body), conversation_id=conversation_id)
             self._send_json(res, 429 if res.get("error") else 202)
         elif path == "/api/chloe/triage":
             # Aiguillage « mission ou projet ? » (BK_PROJECTS=1 seulement, comme les routes du moteur de projets) : Chloe lit la demande, dit si c'est une
@@ -6257,7 +6329,11 @@ class Handler(BaseHTTPRequestHandler):
             if not objective:
                 self._send_json({"error": "OBJECTIVE_REQUIRED"}, 400)
                 return
-            res = submit_task_async(objective, worker_id=wid, client_id=client_id, level=body.get("level"))
+            conversation_id = str(body.get("conversationId") or "")
+            if conversation_id and not conversation_store.conversation_exists(ROOT, client_id, wid, conversation_id):
+                self._send_json({"error": "CONVERSATION_NOT_FOUND"}, 404)
+                return
+            res = submit_task_async(objective, worker_id=wid, client_id=client_id, level=body.get("level"), conversation_id=conversation_id)
             self._send_json(res, 429 if res.get("error") else 202)
         elif path == "/api/connector-action/confirm":
             client_id = self._resolve_client_id()

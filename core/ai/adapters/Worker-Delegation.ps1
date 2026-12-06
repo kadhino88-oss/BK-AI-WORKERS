@@ -49,9 +49,11 @@ function Invoke-BKWorkerDelegation {
     $WorkerPath = Join-Path $Root "core/runtime/worker-runtime/Invoke-Worker-AI.ps1"
     $OldLimit = $env:BK_WORKER_DELEGATION_MAX_HELPERS
     $OldDeadline = $env:BK_MISSION_DEADLINE_SEC
+    $OldConversationId = $env:BK_CONVERSATION_ID
     $Context.Used = $true
     $env:BK_WORKER_DELEGATION_MAX_HELPERS = "0" # aucun appel imbrique : profondeur maximale = 1
     $env:BK_MISSION_DEADLINE_SEC = "120" # laisse du temps au Worker delegant pour integrer le relais
+    $env:BK_CONVERSATION_ID = "internal" # n'ecrit pas la sous-mission dans un canal client visible
     try {
         $Raw = & $WorkerPath -WorkerId $WorkerId -TaskId $ChildTaskId -Objective $Objective `
             -TenantId ([string]$Context.TenantId) -ClientId ([string]$Context.ClientId) -ProjectId ([string]$Context.ProjectId) `
@@ -72,5 +74,7 @@ function Invoke-BKWorkerDelegation {
     finally {
         $env:BK_WORKER_DELEGATION_MAX_HELPERS = $OldLimit
         $env:BK_MISSION_DEADLINE_SEC = $OldDeadline
+        if ($null -eq $OldConversationId) { Remove-Item Env:BK_CONVERSATION_ID -ErrorAction SilentlyContinue }
+        else { $env:BK_CONVERSATION_ID = $OldConversationId }
     }
 }
