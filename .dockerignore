@@ -8,3 +8,5 @@ memory/runtime
 workers/_portrait-backup-*
 **/backups
 **/*.bak
+**/*.bak-*
+**/.backup-*
