@@ -207,6 +207,7 @@ function Invoke-BKChloeRoute {
     $UserBase = "Plan the work for this client request.`n`n" + (New-BKDataFence -Tag "client_request" -Text $Request -Max 6000)
     $Usage = @()
     $Errors = @()
+    $RejectedPlan = $false
     $Model = Get-BKChloeRouterModel
     $User = $UserBase
     for ($Attempt = 1; $Attempt -le 2; $Attempt++) {
@@ -227,7 +228,8 @@ function Invoke-BKChloeRoute {
             return @{ Plan = $Plan; Source = "model"; Usage = $Usage; Attempts = $Attempt; Errors = $Errors }
         }
         $Errors += @($Check.Errors | ForEach-Object { "Appel ${Attempt} : $_" })
+        $RejectedPlan = $true
         $User = $UserBase + "`n`nYour previous plan was rejected by the validator for these reasons:`n- " + ((@($Check.Errors) | Select-Object -First 8) -join "`n- ") + "`nFix them and call submit_route_plan again."
     }
-    return @{ Plan = $null; Source = "none"; Usage = $Usage; Attempts = [Math]::Min(2, $Attempt); Errors = $Errors }
+    return @{ Plan = $null; Source = "none"; Usage = $Usage; Attempts = [Math]::Min(2, $Attempt); Errors = $Errors; RejectedPlan = $RejectedPlan }
 }

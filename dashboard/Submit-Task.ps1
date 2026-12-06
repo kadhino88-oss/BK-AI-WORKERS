@@ -263,7 +263,10 @@ elseif (-not [string]::IsNullOrWhiteSpace($WorkerId)) {
     $WorkerResult = ($WorkerJson | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction SilentlyContinue
     $RuntimeDir = Join-Path $Root "runtime/tasks"
     if (-not (Test-Path -LiteralPath $RuntimeDir -PathType Container)) { New-Item -ItemType Directory -Path $RuntimeDir -Force | Out-Null }
-    $DelegationResults = @(@($WorkerResult.Delegations) | Where-Object { $null -ne $_ })
+    # Les Workers qui ne deleguent pas peuvent ne pas exposer cette propriete (resultat valide du moteur ou doublure de test).
+    # Lire une propriete absente leve une erreur sous Set-StrictMode et empeche la trace de la mission principale d'etre ecrite.
+    $DelegationsProperty = if ($null -ne $WorkerResult) { $WorkerResult.PSObject.Properties["Delegations"] } else { $null }
+    $DelegationResults = if ($null -ne $DelegationsProperty) { @(@($DelegationsProperty.Value) | Where-Object { $null -ne $_ }) } else { @() }
     $DelegationCredits = 0
     foreach ($Delegated in $DelegationResults) {
         $DelegatedId = [string]$Delegated.TaskId
