@@ -227,6 +227,11 @@ function Send-Chat {
     param($Messages, $NativeTools, [int]$Timeout)
     $Body = [ordered]@{ model = $EffectiveModel; messages = $Messages; stream = $false; temperature = 0.3; max_tokens = $MaxTokens }
     if ($null -ne $NativeTools -and @($NativeTools).Count -gt 0) { $Body["tools"] = @($NativeTools) }
+    # Fail closed until an independently verified provider cost bound is available.
+    # No Swiss HTTP request may bypass this gate, including tool-loop retries.
+    if ($EngineId -eq "swiss" -or $ChatUrl -match '^https://[^/]*infomaniak\\.com(?:/|$)') {
+        return [pscustomobject]@{ Ok = $false; Resp = $null; Status = 0; Class = "budget"; Detail = "SWISS_COST_BOUND_NOT_VERIFIED" }
+    }
     $Headers = @{}
     if (-not [string]::IsNullOrWhiteSpace($PlainKey)) { $Headers["Authorization"] = "Bearer " + $PlainKey }
     try {
