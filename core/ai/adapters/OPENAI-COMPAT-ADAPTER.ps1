@@ -227,10 +227,21 @@ function Send-Chat {
     param($Messages, $NativeTools, [int]$Timeout)
     $Body = [ordered]@{ model = $EffectiveModel; messages = $Messages; stream = $false; temperature = 0.3; max_tokens = $MaxTokens }
     if ($null -ne $NativeTools -and @($NativeTools).Count -gt 0) { $Body["tools"] = @($NativeTools) }
-    # Fail closed until an independently verified provider cost bound is available.
-    # No Swiss HTTP request may bypass this gate, including tool-loop retries.
-    if ($EngineId -eq "swiss" -or $ChatUrl -match '^https://[^/]*infomaniak\\.com(?:/|$)') {
-        return [pscustomobject]@{ Ok = $false; Resp = $null; Status = 0; Class = "budget"; Detail = "SWISS_COST_BOUND_NOT_VERIFIED" }
+    # Conservative reservation: use the full advertised context bound rather
+    # than estimating token count from serialized messages. Only approved model.
+    if ($EngineId -eq "swiss" -or $ChatUrl -match '^https://[^/]*infomaniak\.com(?:/|$)') {
+        try {
+            if ($EffectiveModel -cne "mistralai/Mistral-Small-4-119B-2603" -or $MaxTokens -le 0) { throw "SWISS_COST_BOUND_NOT_VERIFIED" }
+            # Reserve a deliberately conservative 1M input tokens per request.
+            # Requires verified provider context limit <= 1M and no extra charges.
+            if ($env:BK_SWISS_COST_BOUND_VERIFIED -cne "true") { throw "SWISS_COST_BOUND_NOT_VERIFIED" }
+            . (Join-Path $ProjectRoot "core/runtime/State-Lock.ps1")
+            . (Join-Path $ProjectRoot "core/ai/adapters/Swiss-Budget.ps1")
+            $Bound = [decimal]0.20 + ([decimal]$MaxTokens * [decimal]0.75 / 1000000)
+            $null = Reserve-BKSwissBudget -UpperBoundChf $Bound -StateDir (Get-BKEngineStateDir)
+        } catch {
+            return [pscustomobject]@{ Ok = $false; Resp = $null; Status = 0; Class = "budget"; Detail = "SWISS_RESERVATION_DENIED" }
+        }
     }
     $Headers = @{}
     if (-not [string]::IsNullOrWhiteSpace($PlainKey)) { $Headers["Authorization"] = "Bearer " + $PlainKey }
