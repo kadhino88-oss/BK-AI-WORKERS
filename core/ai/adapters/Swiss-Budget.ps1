@@ -7,6 +7,9 @@ function Reserve-BKSwissBudget {
     $Path = Join-Path $StateDir "swiss-reservations.json"
     Invoke-BKStateLocked {
         $Month = [DateTime]::UtcNow.ToString("yyyy-MM")
+        # Provision the ledger explicitly after reconciling provider spend.
+        # A missing ledger must never silently reset the spending ceiling.
+        if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "SWISS_LEDGER_NOT_INITIALIZED" }
         $Ledger = @{}
         if (Test-Path -LiteralPath $Path) {
             $Ledger = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop
@@ -14,7 +17,9 @@ function Reserve-BKSwissBudget {
         }
         $Used = [decimal]0
         if ($Ledger.Contains($Month)) {
-            $Used = [decimal]$Ledger[$Month]
+            $Value = $Ledger[$Month]
+            if ($null -eq $Value -or $Value -is [bool] -or $Value -is [string] -or $Value -is [System.Collections.IEnumerable]) { throw "SWISS_LEDGER_INVALID" }
+            $Used = [decimal]$Value
             if ($Used -lt 0 -or $Used -gt 5) { throw "SWISS_LEDGER_INVALID" }
         }
         if (($Used + $UpperBoundChf) -gt 5) { throw "SWISS_MONTHLY_CEILING" }
