@@ -1,33 +1,60 @@
 #!/bin/bash
 # Sauvegarde des volumes de donnees (application et agents) et rotation.
-# Usage : bash deploy/backup.sh            (a planifier en cron, voir DEPLOIEMENT-VPS.md)
-# Variables : BK_BACKUP_DIR (defaut /var/backups/bk-ai-workers), BK_BACKUP_KEEP (jours, defaut 14),
-#              BK_VOLUME (volume application), BK_PORTFOLIO_VOLUME (volume des agents)
+# Variables : BK_BACKUP_DIR, BK_BACKUP_KEEP (jours), BK_VOLUME, BK_PORTFOLIO_VOLUME.
 set -eu
+umask 077
 
 DIR="${BK_BACKUP_DIR:-/var/backups/bk-ai-workers}"
 KEEP="${BK_BACKUP_KEEP:-14}"
 VOLUME="${BK_VOLUME:-bk-ai-workers_bkdata}"
 PORTFOLIO_VOLUME="${BK_PORTFOLIO_VOLUME:-bk-ai-workers_portfolio_state}"
-STAMP="$(date +%F_%H%M)"
+STAMP="$(date -u +%Y-%m-%d_%H%M%SZ)"
 
-mkdir -p "$DIR"
-chmod 700 "$DIR"
+case "$KEEP" in
+  ''|*[!0-9]*) echo "BK_BACKUP_KEEP invalide" >&2; exit 2 ;;
+esac
+# docker run -v creerait silencieusement un volume vide si son nom est incorrect.
+if ! docker volume inspect "$VOLUME" >/dev/null 2>&1; then
+  echo "Volume application non accessible : $VOLUME" >&2
+  exit 3
+fi
+# Lister via le daemon permet de distinguer un volume optionnel absent d'une panne.
+if ! VOLUMES="$(docker volume ls --format '{{.Name}}')"; then
+  echo "Impossible de verifier les volumes Docker" >&2
+  exit 3
+fi
+HAS_PORTFOLIO=0
+if grep -Fxq -- "$PORTFOLIO_VOLUME" <<< "$VOLUMES"; then HAS_PORTFOLIO=1; fi
 
-docker run --rm -v "$VOLUME":/data:ro -v "$DIR":/backup alpine \
-  tar czf "/backup/bk-backup-$STAMP.tgz" -C /data .
-echo "Sauvegarde : $DIR/bk-backup-$STAMP.tgz"
+mkdir -p -- "$DIR"
+chmod 700 -- "$DIR"
+WORK="$(mktemp -d "${DIR%/}/.bk-backup.XXXXXXXX")"
+trap 'rm -f -- "$WORK/app.tgz" "$WORK/portfolio.tgz" "$WORK/entries"; rmdir -- "$WORK"' EXIT
 
-# Le volume des agents est optionnel jusqu'a l'installation du profil portfolio.
-if docker volume inspect "$PORTFOLIO_VOLUME" >/dev/null 2>&1; then
-  docker run --rm -v "$PORTFOLIO_VOLUME":/data:ro -v "$DIR":/backup alpine \
-    tar czf "/backup/bk-backup-portfolio-$STAMP.tgz" -C /data .
-  echo "Sauvegarde : $DIR/bk-backup-portfolio-$STAMP.tgz"
+creer_archive() {
+  local volume="$1" nom="$2"
+  docker run --rm -v "$volume":/data:ro -v "$WORK":/backup alpine \
+    tar czf "/backup/$nom.tgz" -C /data .
+  test -s "$WORK/$nom.tgz"
+  gzip -t -- "$WORK/$nom.tgz"
+  tar tzf "$WORK/$nom.tgz" > "$WORK/entries"
+  awk '$0 != "./" && $0 != "." && length($0) { found=1 } END { exit !found }' "$WORK/entries"
+  chmod 600 -- "$WORK/$nom.tgz"
+}
+creer_archive "$VOLUME" app
+if [ "$HAS_PORTFOLIO" -eq 1 ]; then
+  creer_archive "$PORTFOLIO_VOLUME" portfolio
 else
-  echo "Volume des agents absent, sauvegarde ignoree : $PORTFOLIO_VOLUME"
+  echo "Volume optionnel des agents absent : $PORTFOLIO_VOLUME"
 fi
 
-# Rotation : supprime les sauvegardes de plus de $KEEP jours
-find "$DIR" -name 'bk-backup-*.tgz' -mtime +"$KEEP" -delete
-
-ls -lh "$DIR" | tail -n 5
+# Toutes les archives de ce cycle sont verifiees avant publication ou rotation.
+APP="$DIR/bk-backup-$STAMP-${WORK##*.}.tgz"
+ln -- "$WORK/app.tgz" "$APP"
+printf 'Sauvegarde verifiee : %s\n' "$APP"
+if [ "$HAS_PORTFOLIO" -eq 1 ]; then
+  AGENTS="$DIR/bk-backup-portfolio-$STAMP-${WORK##*.}.tgz"
+  ln -- "$WORK/portfolio.tgz" "$AGENTS"
+  printf 'Sauvegarde agents verifiee : %s\n' "$AGENTS"
+fi
+find "$DIR" -maxdepth 1 -type f -name 'bk-backup-*.tgz' -mtime +"$KEEP" -delete
