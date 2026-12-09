@@ -22,6 +22,7 @@ class BackupScriptTests(unittest.TestCase):
                 timeout=30,
             )
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertIn("publication_failure preserves previous archive and publishes nothing", process.stdout)
         self.assertIn("both volumes verified, restore OK, no overwrite", process.stdout)
 
 

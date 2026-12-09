@@ -3,6 +3,7 @@
 set -eu
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/app" "$tmp/portfolio" "$tmp/backups"
 export PATH="$tmp/bin:$PATH" BK_BACKUP_DIR="$tmp/backups" BK_BACKUP_KEEP=0
 export BK_VOLUME=test_app BK_PORTFOLIO_VOLUME=test_portfolio
@@ -37,16 +38,31 @@ case "$MODE:$name" in
   *) tar czf "$work/$name" -C "$BK_TEST_ROOT/${name%.tgz}" . ;;
 esac
 EOF
-chmod +x "$tmp/bin/docker"
+export BK_TEST_LN="$(command -v ln)"
+cat > "$tmp/bin/ln" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+if [[ $MODE == publication_failure && ${2-} == */portfolio.tgz ]]; then
+  exit 1
+fi
+exec "$BK_TEST_LN" "$@"
+EOF
+chmod +x "$tmp/bin/docker" "$tmp/bin/ln"
 old="$BK_BACKUP_DIR/bk-backup-vieux.tgz"
 printf 'previous archive' > "$old"
 touch -d '2000-01-01' "$old"
 printf 'mission test' > "$tmp/app/mission.txt"
 printf 'agent test' > "$tmp/portfolio/agent.txt"
-for MODE in missing listing_failure broken empty bad_portfolio; do
+for MODE in missing listing_failure broken empty bad_portfolio publication_failure; do
  export MODE
  : > "$BK_TEST_LOG"
- if bash "$root/deploy/backup.sh"; then echo "should fail: $MODE"; exit 1; fi
+ status=0
+ bash "$root/deploy/backup.sh" > "$tmp/stdout" || status=$?
+ if [[ $status == 0 ]]; then echo "should fail: $MODE"; exit 1; fi
+ if [[ $MODE == publication_failure ]]; then
+   test "$status" -eq 4
+   test ! -s "$tmp/stdout"
+ fi
  test -s "$old"
  test "$(find "$BK_BACKUP_DIR" -type f | wc -l)" -eq 1
  if [[ $MODE == missing || $MODE == listing_failure ]] && grep -q '^run ' "$BK_TEST_LOG"; then

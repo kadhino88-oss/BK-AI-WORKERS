@@ -51,10 +51,16 @@ fi
 # Toutes les archives de ce cycle sont verifiees avant publication ou rotation.
 APP="$DIR/bk-backup-$STAMP-${WORK##*.}.tgz"
 ln -- "$WORK/app.tgz" "$APP"
-printf 'Sauvegarde verifiee : %s\n' "$APP"
 if [ "$HAS_PORTFOLIO" -eq 1 ]; then
   AGENTS="$DIR/bk-backup-portfolio-$STAMP-${WORK##*.}.tgz"
-  ln -- "$WORK/portfolio.tgz" "$AGENTS"
+  if ! ln -- "$WORK/portfolio.tgz" "$AGENTS"; then
+    # APP was created by this run; don't leave an apparent app-only success.
+    # Never remove AGENTS: the link might have failed because it already exists.
+    rm -- "$APP"
+    echo "Publication des deux sauvegardes annulee" >&2
+    exit 4
+  fi
   printf 'Sauvegarde agents verifiee : %s\n' "$AGENTS"
 fi
+printf 'Sauvegarde verifiee : %s\n' "$APP"
 find "$DIR" -maxdepth 1 -type f -name 'bk-backup-*.tgz' -mtime +"$KEEP" -delete
