@@ -30,7 +30,10 @@ class AuthTokenScript(unittest.TestCase):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy(os.path.join(REPO, rel), dst)
         shutil.copytree(os.path.join(REPO, "dashboard", "phone-agent"), os.path.join(cls.root, "dashboard", "phone-agent"))
-        cls.env = dict(os.environ, BK_ROOT=cls.root, BK_SECRET_CRED_ENCRYPTION_KEY=base64.b64encode(os.urandom(32)).decode())
+        cls.temp_root = os.path.join(cls.root, "tmp")
+        os.makedirs(cls.temp_root, exist_ok=True)
+        cls.env = dict(os.environ, BK_ROOT=cls.root, BK_SECRET_CRED_ENCRYPTION_KEY=base64.b64encode(os.urandom(32)).decode(),
+                       TMPDIR=cls.temp_root, TMP=cls.temp_root, TEMP=cls.temp_root)
         os.environ["BK_ROOT"] = cls.root
         os.environ["BK_SECRET_CRED_ENCRYPTION_KEY"] = cls.env["BK_SECRET_CRED_ENCRYPTION_KEY"]
         cred = json.dumps({"user": "AC" + "0" * 32, "pass": TOKEN, "from": "+15005550006"})
@@ -62,9 +65,11 @@ class AuthTokenScript(unittest.TestCase):
         self.assertEqual(p.stdout, b"")
 
     def test_no_token_file_left_in_temp(self):
-        before = set(os.listdir(tempfile.gettempdir()))
+        before = set(os.listdir(self.temp_root))
         self.run_script("CLI-DASHBOARD")
-        leaked = [f for f in set(os.listdir(tempfile.gettempdir())) - before if TOKEN in (open(os.path.join(tempfile.gettempdir(), f), errors="ignore").read() if os.path.isfile(os.path.join(tempfile.gettempdir(), f)) else "")]
+        leaked = [f for f in set(os.listdir(self.temp_root)) - before
+                  if TOKEN in (open(os.path.join(self.temp_root, f), errors="ignore").read()
+                               if os.path.isfile(os.path.join(self.temp_root, f)) else "")]
         self.assertEqual(leaked, [])
 
     def test_phone_agent_real_subprocess_verifies_a_signature_end_to_end(self):

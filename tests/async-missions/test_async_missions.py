@@ -32,7 +32,7 @@ class AsyncMissions(unittest.TestCase):
         self.gate = threading.Event()
         self.started = []
 
-        def fake_submit(objective, worker_id="", plan_only=False, client_id="", level=None):
+        def fake_submit(objective, worker_id="", plan_only=False, client_id="", level=None, conversation_id=""):
             self.started.append(client_id)
             self.gate.wait(10)
             return {"Status": "SUCCESS", "Result": {"Answer": "ok"}}
