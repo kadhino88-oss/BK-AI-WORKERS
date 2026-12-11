@@ -16,12 +16,15 @@ param(
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Off
+# Reject malformed identifiers before loading the credential store. Sanitising
+# a path-like value is ambiguous across PowerShell hosts (notably pwsh on Linux)
+# and can make native argument parsing treat it differently from Windows.
+if ($ClientId -notmatch '^[a-zA-Z0-9_-]{1,80}$') { exit 3 }
 $Root = if ($env:BK_ROOT) { $env:BK_ROOT } else { "C:/Users/FEUCOM/BK-AI-WORKERS" }
 . (Join-Path $Root "core/connectors/Client-Credential-Store.ps1")
 
 try {
-    $SafeClientId = $ClientId -replace '[^a-zA-Z0-9_-]', ''
-    $Raw = Get-BKClientCredentialValue -ClientId $SafeClientId -Provider "twilio"
+    $Raw = Get-BKClientCredentialValue -ClientId $ClientId -Provider "twilio"
     if (-not $Raw) { exit 3 }
     $Token = [string](($Raw | ConvertFrom-Json).pass)
     if (-not $Token) { exit 3 }
