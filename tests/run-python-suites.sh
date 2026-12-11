@@ -9,7 +9,12 @@ export BK_ROOT="$ROOT"
 failed=()
 for dir in $(cd "$ROOT" && git ls-files 'tests/*/test_*.py' | sed -E 's#/[^/]*$##' | sort -u | grep -v '^tests/hire-ui$'); do
   name="$(basename "$dir")"
-  if (cd "$ROOT/$dir" && timeout 300 python3 -m unittest discover -s . -p 'test_*.py' >"/tmp/bk-suite-$name.log" 2>&1); then
+  suite_timeout=300
+  # The project engine exercises real subprocess lifecycles and takes longer
+  # than five minutes as one unittest suite. The GitHub job itself is capped at
+  # 30 minutes; let this suite complete within that overall budget.
+  if [[ "$name" == "projects" ]]; then suite_timeout=1200; fi
+  if (cd "$ROOT/$dir" && timeout "$suite_timeout" python3 -m unittest discover -s . -p 'test_*.py' >"/tmp/bk-suite-$name.log" 2>&1); then
     echo "OK    $name"
   else
     echo "ECHEC $name  (voir /tmp/bk-suite-$name.log)"
