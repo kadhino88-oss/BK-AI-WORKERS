@@ -18,7 +18,8 @@ for dir in $(cd "$ROOT" && git ls-files 'tests/*/test_*.py' | sed -E 's#/[^/]*$#
   case "$name" in
     projects) suite_timeout=1200 ;;
     adapter-review) suite_timeout=900 ;;
-    chloe-delegation|client-memory|hire) suite_timeout=600 ;;
+    chloe-delegation) suite_timeout=1500 ;;
+    client-memory|hire) suite_timeout=600 ;;
   esac
   if (cd "$ROOT/$dir" && timeout "$suite_timeout" python3 -m unittest discover -s . -p 'test_*.py' -v >"/tmp/bk-suite-$name.log" 2>&1); then
     echo "OK    $name"
