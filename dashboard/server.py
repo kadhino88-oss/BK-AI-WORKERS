@@ -656,11 +656,11 @@ def submit_task(worker_hint_text, worker_id="", plan_only=False, client_id="", l
         if not is_chloe and worker_id and client_id and client_id != "CLI-TRIAL-PUBLIC":
             try:
                 allowed_ids = get_worker_ids() if allowed_env is None else ([] if allowed_env == "-" else [x.strip().lower() for x in allowed_env.split(",") if x.strip()])
-                has_peer = any(x != str(worker_id).lower() and x != "chloe" for x in allowed_ids)
                 level_cost = level_credits(lvl) if lvl else 1
                 remaining = get_billing(client_id).get("creditsRemaining")
-                paid_slots = 2 if client_id == DASHBOARD_CLIENT_ID else (int(remaining or 0) // max(1, level_cost))
-                helper_slots = 1 if has_peer and paid_slots >= 2 else 0
+                paid_slots = 4 if client_id == DASHBOARD_CLIENT_ID else (int(remaining or 0) // max(1, level_cost))
+                peer_count = len([x for x in allowed_ids if x not in (str(worker_id).lower(), "chloe")])
+                helper_slots = min(3, peer_count, max(0, paid_slots - 1))
                 if usage_run.workers is not None:
                     helper_slots = min(helper_slots, max(0, int(usage_run.workers) - 1))
                 if helper_slots:
@@ -823,6 +823,20 @@ def _async_acquire_or_queue(client_id, job_id):
         return "QUEUED", len(_ASYNC_QUEUE)
 
 
+def _async_rollback_admission(client_id, job_id, state):
+    """Libere l'admission si le job ne peut pas etre persiste ou lance."""
+    with _ASYNC_ACTIVE_LOCK:
+        if state == "RUN":
+            left = _ASYNC_ACTIVE.get(client_id, 0) - 1
+            if left > 0:
+                _ASYNC_ACTIVE[client_id] = left
+            else:
+                _ASYNC_ACTIVE.pop(client_id, None)
+        else:
+            _ASYNC_QUEUE[:] = [item for item in _ASYNC_QUEUE if item["job"] != job_id]
+        _ASYNC_TURN.notify_all()
+
+
 def _async_wait_turn(client_id, job_id, max_wait):
     """Attend (dans le thread de la mission, sans rien consommer) que ce soit son tour. True : la place est prise. False : trop long, retiree de la file."""
     end = time.time() + max_wait
@@ -909,7 +923,12 @@ def submit_task_async(objective, worker_id="", client_id="", plan_only=False, le
     base = {"jobId": job_id, "status": "RUNNING" if state == "RUN" else "QUEUED", "clientId": client_id,
             "worker": worker_id or "chloe", "objective": objective,
             "planOnly": bool(plan_only), "createdAtUtc": now}
-    _write_async_job(base)
+    try:
+        _write_async_job(base)
+    except Exception as exc:  # noqa: BLE001 - une panne disque ne doit pas reserver une place de mission pour toujours
+        _async_rollback_admission(client_id, job_id, state)
+        print("[async] job persistence failed: " + type(exc).__name__, flush=True)
+        return {"error": "ASYNC_JOB_PERSIST_FAILED", "detail": "La mission n'a pas pu être enregistrée. Réessayez dans un instant."}
 
     def _run():
         record = dict(base)
@@ -969,7 +988,19 @@ def submit_task_async(objective, worker_id="", client_id="", plan_only=False, le
             _JOB_CONTEXT.job_id = ""
             _async_release(client_id)
 
-    threading.Thread(target=_run, daemon=True).start()
+    try:
+        threading.Thread(target=_run, daemon=True).start()
+    except Exception as exc:  # noqa: BLE001
+        _async_rollback_admission(client_id, job_id, state)
+        record = dict(base, status="ERROR", errorCode="ASYNC_START_FAILED",
+                      error="La mission n'a pas pu démarrer. Réessayez dans un instant.",
+                      finishedAtUtc=datetime.datetime.utcnow().isoformat() + "Z")
+        try:
+            _write_async_job(record)
+        except Exception:
+            pass
+        print("[async] job start failed: " + type(exc).__name__, flush=True)
+        return {"error": "ASYNC_START_FAILED", "detail": record["error"], "jobId": job_id, "status": "ERROR"}
     out = {"jobId": job_id, "status": base["status"]}
     if state == "QUEUED":
         out["queuePosition"] = info
@@ -3470,7 +3501,7 @@ def _picker_plans(current_plan_id, state):
 
 # Une mission refusee ou n'ayant rien produit ne coute aucun credit : refusee par la securite, Worker non embauche, verification de Chloe
 # demandee, ou traitee par le repli local parce que le fournisseur d'IA etait indisponible (Result.Degraded : le client n'a pas eu de vraie reponse).
-NON_BILLABLE_TASK_STATUSES = {"BLOCKED", "SECURITY_BLOCKED", "NEEDS_CHLOE_VERIFICATION", "WORKER_NOT_INCLUDED"}
+NON_BILLABLE_TASK_STATUSES = {"BLOCKED", "SECURITY_BLOCKED", "NEEDS_CHLOE_VERIFICATION", "WORKER_NOT_INCLUDED", "ENGINE_UNAVAILABLE"}
 
 
 def task_credits(data):
@@ -5416,6 +5447,10 @@ class Handler(BaseHTTPRequestHandler):
                 for message in messages:
                     if message.get("taskId"):
                         message["pendingAction"] = attach_pending_action({"TaskId": message["taskId"]}).get("pendingAction")
+                    for handoff in message.get("delegations") or []:
+                        if isinstance(handoff, dict) and handoff.get("taskId"):
+                            child_actions = attach_pending_action({"TaskId": handoff["taskId"]})
+                            handoff["pendingActions"] = child_actions.get("pendingActions") or ([child_actions["pendingAction"]] if child_actions.get("pendingAction") else [])
                 self._send_json({"messages": messages})
                 return
             self._send_json({"error": "NOT_FOUND"}, 404)

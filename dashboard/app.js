@@ -135,7 +135,7 @@ async function fetchJson(url, opts) {
 
 function statusClass(status) {
   if (status === "EXECUTED") return "executed";
-  if (status === "SECURITY_BLOCKED" || status === "BLOCKED" || status === "NEEDS_CHLOE_VERIFICATION") return "blocked";
+  if (status === "SECURITY_BLOCKED" || status === "BLOCKED" || status === "NEEDS_CHLOE_VERIFICATION" || status === "ENGINE_UNAVAILABLE") return "blocked";
   return "routed";
 }
 
@@ -787,7 +787,7 @@ async function loadAdminOverview() {
         }
         detail.innerHTML = items.map((a) => {
           const cls = a.authorized === false ? "blocked" : (a.status === "NEEDS_CHLOE_VERIFICATION" ? "needs-chloe" : "");
-          const statusLine = a.authorized === false ? (a.status || "Bloqué") : "Exécuté";
+    const statusLine = a.authorized === false ? chloeStatusLabel(a.status || "Bloqué") : "Exécuté";
           const answer = a.answer || a.executionNote || "Aucune réponse enregistrée.";
           const when = a.createdAtUtc ? new Date(a.createdAtUtc).toLocaleString(BK_LOCALE()) : "—";
           return `
@@ -2798,6 +2798,7 @@ const CHLOE_STATUS_LABELS = {
   BLOCKED: "Bloqué",
   SUGGEST_PROJECT: "Projet proposé",
   WORKER_NOT_INCLUDED: "Non inclus dans votre forfait",
+  ENGINE_UNAVAILABLE: "Moteur IA indisponible · mission non traitée",
 };
 function chloeStatusLabel(status) {
   return CHLOE_STATUS_LABELS[status] || status;
@@ -3274,7 +3275,10 @@ async function selectConversation(workerId, conversationId, knownItems) {
         const relays = document.createElement("div"); relays.className = "chat-delegations";
         message.delegations.forEach((handoff) => {
           const card = document.createElement("section"); card.className = "chat-delegation-result";
-          card.innerHTML = `<div class="chat-delegation-title">Passation · ${escapeHtml(workerNameById(handoff.workerId || ""))}</div>${renderAnswer(handoff.answer || "")}`;
+          const failed = String(handoff.status || "").toUpperCase() === "ERROR";
+          if (failed) card.classList.add("is-failed");
+          card.innerHTML = `<div class="chat-delegation-title">${failed ? "Relais en échec" : "Relais terminé"} · ${escapeHtml(workerNameById(handoff.workerId || ""))}</div>${renderAnswer(handoff.answer || "")}`;
+          (handoff.pendingActions || []).forEach((action) => card.appendChild(renderPendingActionCard(action)));
           relays.appendChild(card);
         });
         turn.querySelector(".chat-msg-worker").appendChild(relays);
@@ -3404,7 +3408,7 @@ async function loadActivity(workerId, opts = {}) {
       const turn = document.createElement("div");
       turn.className = "chat-turn";
       const cls = a.authorized === false ? "blocked" : (a.status === "NEEDS_CHLOE_VERIFICATION" ? "needs-chloe" : "");
-      const statusLine = a.authorized === false ? (a.status || "Bloqué") : "Exécuté";
+      const statusLine = a.authorized === false ? chloeStatusLabel(a.status || "Bloqué") : "Exécuté";
       const answer = a.answer || a.executionNote || "Aucune réponse enregistrée.";
       turn.innerHTML = `<div class="chat-msg chat-msg-user">${escapeHtml(a.request || "")}</div><div class="chat-msg chat-msg-worker ${cls}"><div class="status-line">${escapeHtml(statusLine)}</div>${renderAnswer(answer)}${engineTagHtml(a.engine)}</div>`;
       const replayFiles = renderTaskFilesBlock(a.taskId, a.files);
@@ -4152,7 +4156,9 @@ async function runTask(objective, extra) {
         handoffs.forEach((handoff) => {
           const item = document.createElement("section");
           item.className = "chat-delegation-result";
-          item.innerHTML = `<div class="chat-delegation-title">Passation · ${escapeHtml(workerNameById(handoff.WorkerId || ""))}</div>${renderAnswer(handoff.Answer || "Le Worker n'a pas renvoyé de réponse.")}`;
+          const failed = String(handoff.Status || "").toUpperCase() === "ERROR";
+          if (failed) item.classList.add("is-failed");
+          item.innerHTML = `<div class="chat-delegation-title">${failed ? "Relais en échec" : "Relais terminé"} · ${escapeHtml(workerNameById(handoff.WorkerId || ""))}</div>${renderAnswer(handoff.Answer || "Le Worker n'a pas renvoyé de réponse.")}`;
           handoffList.appendChild(item);
         });
         responseEl.appendChild(handoffList);
@@ -4206,7 +4212,7 @@ async function loadChloeFabHistory() {
     const turn = document.createElement("div");
     turn.className = "chat-turn";
     const cls = a.authorized === false ? "blocked" : (a.status === "NEEDS_CHLOE_VERIFICATION" ? "needs-chloe" : "");
-    const statusLine = a.authorized === false ? (a.status || "Bloqué") : "Exécuté";
+      const statusLine = a.authorized === false ? chloeStatusLabel(a.status || "Bloqué") : "Exécuté";
     const answer = a.answer || a.executionNote || "Aucune réponse enregistrée.";
     turn.innerHTML = `
       <div class="chat-msg chat-msg-user">${escapeHtml(a.request || "")}</div>

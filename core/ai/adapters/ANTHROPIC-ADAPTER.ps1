@@ -177,7 +177,7 @@ try {
     if ($MemoryToolDef) { $ToolsNew += $MemoryToolDef; $ToolsOld += $MemoryToolDef }
     if ($DelegationToolDef) {
         $ToolsNew += $DelegationToolDef; $ToolsOld += $DelegationToolDef
-        $SystemBlocks[0].text += "`n`nTEAM HANDOFF: If one distinct specialist is needed, call delegate_to_worker once with a self-contained task. You will receive that Worker’s result and must integrate it into your answer. You may not delegate more than once; never delegate the whole request just to avoid your own work."
+        $SystemBlocks[0].text += "`n`nTEAM WORKFLOW: When distinct specialist skills materially improve the result, assign self-contained subtasks to the available teammates with delegate_to_worker. You may use each teammate once, up to the offered limit. Give each the relevant context and a concrete deliverable; compare and integrate their results, report failures clearly, and continue with other teammates when one fails. Keep ownership of the main task; do not delegate the whole request."
     }
 
     $HeadersNew = @{
@@ -254,7 +254,7 @@ try {
                 try {
                     $Handoff = Invoke-BKWorkerDelegation -CallerId $WorkerId -WorkerId ([string]$ToolUse.input.worker) `
                         -Objective ([string]$ToolUse.input.objective) -Root $ProjectRoot
-                    if ($Handoff.ok -and $Handoff.result) { $Delegations += $Handoff.result }
+                    if ($Handoff.result) { $Delegations += $Handoff.result }
                     $ToolResults += @{ type = "tool_result"; tool_use_id = $ToolUse.id; content = [string]$Handoff.content; is_error = (-not [bool]$Handoff.ok) }
                 }
                 catch {
@@ -309,6 +309,12 @@ try {
             model = $EffectiveModel; max_tokens = 64000; system = $SystemBlocks; messages = $Messages
             tools = $Tools
         }
+        $ToolsNew = @($ToolsNew | Where-Object { [string]$_.name -ne "delegate_to_worker" })
+        $ToolsOld = @($ToolsOld | Where-Object { [string]$_.name -ne "delegate_to_worker" })
+        $NextDelegationTool = Get-BKWorkerDelegationToolDefinition -CallerId $WorkerId -Root $ProjectRoot
+        if ($NextDelegationTool) { $ToolsNew += $NextDelegationTool; $ToolsOld += $NextDelegationTool }
+        $Tools = if ($Headers.ContainsKey("anthropic-beta")) { $ToolsOld } else { $ToolsNew }
+        $BodyObjN.tools = $Tools
         if ($UseEffort) { $BodyObjN["output_config"] = @{ effort = [string]$LevelCfg.effort } }
         $Response = Invoke-RestMethod -Uri "https://api.anthropic.com/v1/messages" -Method Post `
             -Headers $Headers -ContentType "application/json; charset=utf-8" `

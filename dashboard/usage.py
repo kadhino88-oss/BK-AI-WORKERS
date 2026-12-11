@@ -1050,7 +1050,7 @@ class UsageService:
 
 def _default_task_credits(data):
     """Memes regles que server.task_credits (usage_wiring injecte la vraie fonction ; celle-ci sert aux tests autonomes du module)."""
-    if str(data.get("Status") or "").upper() in {"BLOCKED", "SECURITY_BLOCKED", "NEEDS_CHLOE_VERIFICATION", "WORKER_NOT_INCLUDED"}:
+    if str(data.get("Status") or "").upper() in {"BLOCKED", "SECURITY_BLOCKED", "NEEDS_CHLOE_VERIFICATION", "WORKER_NOT_INCLUDED", "ENGINE_UNAVAILABLE"}:
         return 0
     result = data.get("Result")
     if isinstance(result, dict) and result.get("Degraded") is True:

@@ -958,6 +958,24 @@ class StepMixin:
             history.append({"version": doc["plan"].get("version"), "plan": doc["plan"], "replacedUtc": self.now_iso()})
         version = int(st.get("planVersion") or 0) + 1
         plan_norm = projects_plan.with_coherence(dict(plan_norm))      # critère implicite « C-coherence » quand au moins deux Workers produisent
+        # Les fichiers joints sont des entrees du projet, pas seulement des noms
+        # affiches au planificateur. Garantir que chaque branche de depart les
+        # recoit afin qu'une consigne telle que « suis le fichier joint » ne soit
+        # jamais perdue si le modele oublie le champ inputs.
+        input_dir = os.path.join(self.store.project_dir(pid), "workspace", "inputs")
+        try:
+            attached = sorted(
+                "inputs/" + name for name in os.listdir(input_dir)
+                if os.path.isfile(os.path.join(input_dir, name))
+            )[:int(self.limits["input"].get("inputFilesMax", 10))]
+        except OSError:
+            attached = []
+        if attached and plan_norm.get("steps"):
+            roots = [s for s in plan_norm["steps"] if not (s.get("dependsOn") or [])]
+            targets = roots or plan_norm["steps"][:1]
+            for step in targets:
+                existing = list(step.get("inputs") or [])
+                step["inputs"] = list(dict.fromkeys(existing + attached))
         plan_norm["version"] = version
         self.store.write_json(pid, "plan.json", {"schema": "BK-PROJECT-PLAN-FILE-V1", "plan": plan_norm, "history": history[-10:]})
         st["planVersion"] = version

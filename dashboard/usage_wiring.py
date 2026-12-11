@@ -143,9 +143,9 @@ class WiredUsage(usage_mod.UsageService):
                 cap = s.chloe_worker_cap(client_id, lvl)
                 workers = max(1, min(cap or 1, self._chloe_fanout(client_id)))
             else:
-                # Un Worker direct peut passer UNE sous-tache a un pair. On reserve au plus deux Worker;
-                # une reservation partielle garde la mission initiale possible si seul son cout est disponible.
-                workers = min(2, max(1, self._chloe_fanout(client_id)))
+                # Un Worker direct peut coordonner jusqu'a trois specialistes. La mission initiale reste possible
+                # si seul son cout est disponible; les relais sont plafonnes par la reservation effective.
+                workers = min(4, max(1, self._chloe_fanout(client_id)))
             rsv = self.reserve(client_id, run.cost * workers, "mission", "MSN-" + uuid.uuid4().hex[:12].upper(),
                                allow_partial=(chloe or workers > 1), min_partial=run.cost)
             if isinstance(rsv, usage_mod.UsageBlock):

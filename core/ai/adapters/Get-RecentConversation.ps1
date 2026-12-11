@@ -71,7 +71,7 @@ function Add-BKConversationTurn {
             answer  = (Limit-BKHeadTail -Text $Answer -Max 20000)
             files   = $FileNames
             actions = $ActionList
-            delegations = @(@($Delegations) | Where-Object { $_ } | ForEach-Object { [ordered]@{ workerId = [string]$_.WorkerId; answer = [string]$_.Answer; taskId = [string]$_.TaskId; objective = [string]$_.Objective } })
+            delegations = @(@($Delegations) | Where-Object { $_ } | ForEach-Object { [ordered]@{ workerId = [string]$_.WorkerId; answer = [string]$_.Answer; taskId = [string]$_.TaskId; objective = [string]$_.Objective; status = [string]$_.Status; errorCode = [string]$_.ErrorCode } })
         }
         $Line = ($Entry | ConvertTo-Json -Compress -Depth 5)
         [System.IO.File]::AppendAllText($Path, $Line + "`n", [System.Text.UTF8Encoding]::new($false))

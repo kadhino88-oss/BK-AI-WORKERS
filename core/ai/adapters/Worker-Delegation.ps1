@@ -19,10 +19,15 @@ function Get-BKWorkerDelegationTargets {
 function Get-BKWorkerDelegationToolDefinition {
     param([Parameter(Mandatory=$true)][string]$CallerId, [Parameter(Mandatory=$true)][string]$Root)
     $Targets = @(Get-BKWorkerDelegationTargets -CallerId $CallerId -Root $Root)
-    if ($Targets.Count -eq 0 -or [int]$env:BK_WORKER_DELEGATION_MAX_HELPERS -lt 1 -or $global:BKWorkerDelegationContext -eq $null) { return $null }
+    $Context = $global:BKWorkerDelegationContext
+    if ($Targets.Count -eq 0 -or [int]$env:BK_WORKER_DELEGATION_MAX_HELPERS -lt 1 -or $null -eq $Context) { return $null }
+    $AlreadyDelegated = @($Context.DelegatedWorkers | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    $Targets = @($Targets | Where-Object { $AlreadyDelegated -notcontains $_ })
+    $Remaining = [Math]::Max(0, [int]$Context.MaxHelpers - [int]$Context.DelegationCount)
+    if ($Targets.Count -eq 0 -or $Remaining -eq 0) { return $null }
     return @{
         name = "delegate_to_worker"
-        description = "Confie une sous-tache autonome a UN autre Worker de votre equipe. Utilise cet outil seulement quand un savoir-faire specialise est necessaire; donne une consigne autonome, les faits utiles et un livrable attendu. La passation est immediate, dans cette mission."
+        description = "Confie une sous-tache autonome a un Worker distinct de votre equipe. Il vous reste $Remaining relais. Utilisez plusieurs relais si le travail comporte des expertises independantes, puis comparez et integrez leurs retours. Chaque relais execute une sous-tache, sans delegation imbriquee."
         input_schema = @{
             type = "object"; additionalProperties = $false
             properties = @{
@@ -39,9 +44,11 @@ function Invoke-BKWorkerDelegation {
           [Parameter(Mandatory=$true)][string]$Objective, [Parameter(Mandatory=$true)][string]$Root)
     $Context = $global:BKWorkerDelegationContext
     $Targets = @(Get-BKWorkerDelegationTargets -CallerId $CallerId -Root $Root)
-    if ($null -eq $Context -or [int]$env:BK_WORKER_DELEGATION_MAX_HELPERS -lt 1 -or [bool]$Context.Used) { throw "DELEGATION_NOT_AVAILABLE" }
+    if ($null -eq $Context -or [int]$env:BK_WORKER_DELEGATION_MAX_HELPERS -lt 1) { throw "DELEGATION_NOT_AVAILABLE" }
     $WorkerId = $WorkerId.Trim().ToLowerInvariant()
     if ($Targets -notcontains $WorkerId) { throw "DELEGATION_WORKER_NOT_ALLOWED" }
+    if ([int]$Context.DelegationCount -ge [int]$Context.MaxHelpers) { throw "DELEGATION_LIMIT_REACHED" }
+    if (@($Context.DelegatedWorkers | ForEach-Object { ([string]$_).ToLowerInvariant() }) -contains $WorkerId) { throw "DELEGATION_WORKER_ALREADY_USED" }
     $Objective = ([string]$Objective).Trim()
     if ($Objective.Length -lt 8 -or $Objective.Length -gt 2000) { throw "DELEGATION_OBJECTIVE_INVALID" }
 
@@ -50,7 +57,9 @@ function Invoke-BKWorkerDelegation {
     $OldLimit = $env:BK_WORKER_DELEGATION_MAX_HELPERS
     $OldDeadline = $env:BK_MISSION_DEADLINE_SEC
     $OldConversationId = $env:BK_CONVERSATION_ID
+    $Context.DelegationCount = [int]$Context.DelegationCount + 1
     $Context.Used = $true
+    $Context.DelegatedWorkers += $WorkerId
     $env:BK_WORKER_DELEGATION_MAX_HELPERS = "0" # aucun appel imbrique : profondeur maximale = 1
     $env:BK_MISSION_DEADLINE_SEC = "120" # laisse du temps au Worker delegant pour integrer le relais
     $env:BK_CONVERSATION_ID = "internal" # n'ecrit pas la sous-mission dans un canal client visible
@@ -62,7 +71,9 @@ function Invoke-BKWorkerDelegation {
             -Mode ([string]$Context.Mode) -Provider ([string]$Context.Provider) -Model "NONE" 2>&1
         $Result = ($Raw | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop
         if ($Result.Status -ne "SUCCESS" -or [string]::IsNullOrWhiteSpace([string]$Result.Answer)) {
-            return [ordered]@{ ok = $false; result = $null; content = "Le Worker $WorkerId n'a pas pu terminer la sous-tache (statut $($Result.Status))." }
+            $Failure = [ordered]@{ TaskId = $ChildTaskId; WorkerId = $WorkerId.ToUpperInvariant(); Objective = $Objective
+                Status = "ERROR"; Answer = "Le Worker n'a pas pu terminer cette sous-tache."; ErrorCode = [string]$Result.Status }
+            return [ordered]@{ ok = $false; result = $Failure; content = "Le Worker $WorkerId n'a pas pu terminer la sous-tache (statut $($Result.Status)). Vous pouvez poursuivre avec un autre specialiste." }
         }
         $Clean = [ordered]@{
             TaskId = $ChildTaskId; WorkerId = $WorkerId.ToUpperInvariant(); Objective = $Objective
@@ -70,6 +81,11 @@ function Invoke-BKWorkerDelegation {
             Degraded = [bool]$Result.Degraded; Usage = $Result.Usage; Engine = $Result.Engine; Files = @($Result.Files)
         }
         return [ordered]@{ ok = $true; result = $Clean; content = "Worker $($WorkerId.ToUpperInvariant()) :`n$($Result.Answer)" }
+    }
+    catch {
+        $Failure = [ordered]@{ TaskId = $ChildTaskId; WorkerId = $WorkerId.ToUpperInvariant(); Objective = $Objective
+            Status = "ERROR"; Answer = "Le Worker n'a pas pu terminer cette sous-tache."; ErrorCode = "WORKER_EXECUTION_FAILED" }
+        return [ordered]@{ ok = $false; result = $Failure; content = "Le Worker $WorkerId n'a pas pu terminer cette sous-tache. Vous pouvez poursuivre avec un autre specialiste." }
     }
     finally {
         $env:BK_WORKER_DELEGATION_MAX_HELPERS = $OldLimit

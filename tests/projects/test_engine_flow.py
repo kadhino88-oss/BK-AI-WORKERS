@@ -7,6 +7,7 @@ import os
 import sys
 import time
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from engine_harness import CLIENT, CLIENT_B, Env, FakeUsage, Scope  # noqa: E402
@@ -54,6 +55,29 @@ class FlowTests(unittest.TestCase):
         self.assertEqual([x for x in e.events(pid, ["status_changed"]) if "DONE" in x["text"]][-1]["data"]["to"], "DONE")
         e.svc.drain_notifications()  # l'envoi est asynchrone : attendre la file avant de vérifier
         self.assertTrue(any(n[1] == "done" for n in e.notifications))
+
+    def test_attached_files_reach_every_independent_first_step(self):
+        e = self.env()
+        created = e.svc.create_project(
+            CLIENT,
+            "Suis les consignes du fichier joint et produis le livrable demandé.",
+            "chloe",
+            inputs=[{"name": "consignes.txt", "text": "Rédiger en français et livrer un fichier clair."}],
+        )
+        pid = created["projectId"]
+        self.assertEqual(Path(e.wspath(pid, "inputs/consignes.txt")).read_text(encoding="utf-8"),
+                         "Rédiger en français et livrer un fichier clair.")
+        e.drive(pid, lambda s: s["status"] == "WAITING_INPUT")
+        plan = e.svc.read_plan(pid)
+        roots = [s for s in plan["steps"] if not s.get("dependsOn")]
+        self.assertTrue(roots)
+        self.assertTrue(all("inputs/consignes.txt" in s["inputs"] for s in roots), plan["steps"])
+        e.svc.approve_plan(CLIENT, pid)
+        e.drive(pid, lambda s: s["steps"].get("S1", {}).get("status") == "RUNNING")
+        ctx = Path(os.path.join(e.svc.store.project_dir(pid), "steps", "S1", "1", "context.md")).read_text(encoding="utf-8")
+        self.assertIn("## 9. Contenus des fichiers d'entrée", ctx)
+        self.assertIn("Rédiger en français", ctx)
+        e.svc.cancel(CLIENT, pid, "fin du test")
 
     def test_each_step_runs_with_its_own_worker_and_the_plan_has_a_hand_off(self):
         e = self.env()

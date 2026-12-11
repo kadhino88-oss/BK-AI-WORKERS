@@ -3,6 +3,8 @@
    (fragments remplaces a l'interieur de la phrase). */
 Object.assign(window.BK_EN, {
   "Discussion avec ce Worker": "Chat with this Worker",
+  "Relais terminé": "Handoff completed",
+  "Relais en échec": "Handoff failed",
   "＋ Nouvelle discussion": "+ New chat",
   "Récentes": "Recent",
   "Mémoire partagée": "Shared memory",
@@ -27,6 +29,11 @@ Object.assign(window.BK_EN, {
   "La mémoire est accessible après connexion.": "Memory is available after signing in.",
   "Impossible de créer la discussion.": "Couldn't create the conversation.",
   "Suppression impossible.": "Couldn't delete it.",
+  "Utiliser Claude pour ce projet": "Use Claude for this project",
+  "Chloé reste responsable du projet. Claude exécute les étapes persistantes ; le coût réel est compté dans le plafond de crédits du projet. Si le démarrage automatique est coché, le travail commence dès que le plan est prêt.": "Chloé remains responsible for the project. Claude runs its persistent steps; actual usage is counted against the project credit cap. If automatic start is checked, work begins as soon as the plan is ready.",
+  "Chloé reste responsable du projet, mais le moteur sélectionné ne peut pas exécuter ses étapes persistantes. Choisissez « Utiliser Claude pour ce projet » dans ce formulaire pour confier l'exécution au moteur de projet, ou changez le moteur du compte dans Réglages > Moteur IA. Aucun projet n'a été créé ni crédit débité.": "Chloé remains responsible for the project, but the selected engine cannot run its persistent steps. Choose “Use Claude for this project” here, or change the account engine in Settings > AI engine. No project was created and no credits were charged.",
+  "Claude n'est pas configuré sur le serveur pour les projets. Aucun projet n'a été créé ni crédit débité. Le propriétaire doit configurer la clé Anthropic du moteur de projet.": "Claude is not configured on the server for projects. No project was created and no credits were charged. The owner must configure the project engine's Anthropic key.",
+  "Le moteur du compte sait planifier, mais le moteur Claude requis pour exécuter les étapes du projet n'est pas configuré. Aucun projet n'a été créé ni crédit débité.": "The account engine can plan, but Claude is not configured to run project steps. No project was created and no credits were charged.",
   "Si un spécialiste de votre équipe doit intervenir, son relais consomme des crédits supplémentaires au même niveau de travail.": "If a specialist on your team needs to help, the handoff uses additional credits at the same work level.",
   "Réponse vide du serveur, réessayez.": "Empty response from the server, please try again.",
   "Réponse invalide du serveur, réessayez.": "Invalid response from the server, please try again.",

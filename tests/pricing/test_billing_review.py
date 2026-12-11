@@ -455,7 +455,7 @@ class CreditsOnlyForDeliveredMissions(Fixture):
         self.assertEqual(f({"Status": "EXECUTED", "Credits": 6, "Result": {"Degraded": False}}), 6)
         self.assertEqual(f({"Status": "EXECUTED", "Credits": 12}), 12)
         self.assertEqual(f({"Status": "EXECUTED", "Credits": 6, "Result": {"Degraded": True, "FallbackReason": "ANTHROPIC_EXIT_CODE_1"}}), 0)
-        for status in ("SECURITY_BLOCKED", "BLOCKED", "NEEDS_CHLOE_VERIFICATION", "WORKER_NOT_INCLUDED", "security_blocked"):
+        for status in ("SECURITY_BLOCKED", "BLOCKED", "NEEDS_CHLOE_VERIFICATION", "WORKER_NOT_INCLUDED", "ENGINE_UNAVAILABLE", "security_blocked"):
             self.assertEqual(f({"Status": status, "Credits": 12}), 0, status)
         self.assertEqual(f({"Status": "EXECUTED", "Credits": 0}), 0)                         # le script ecrit 0 pour une mission non livree
         self.assertEqual(f({"Status": "EXECUTED"}), 1)                                       # trace ecrite avant les niveaux : 1 credit, comme avant

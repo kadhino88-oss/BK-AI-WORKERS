@@ -358,8 +358,8 @@ class AsyncQueue(Fixture):
         self.saved = (server.submit_task, server.attach_pending_action, server.ASYNC_MAX_PER_CLIENT, server.ASYNC_MAX_GLOBAL,
                       server.ASYNC_QUEUE_MAX_PER_CLIENT, server.ASYNC_QUEUE_MAX_GLOBAL, server.ASYNC_QUEUE_MAX_WAIT_SECONDS)
 
-        def fake_submit(objective, worker_id="", plan_only=False, client_id="", level=None):
-            self.started.append((client_id, objective))
+        def fake_submit(objective, worker_id="", plan_only=False, client_id="", level=None, chloe_mode=None, conversation_id=""):
+            self.started.append((client_id, objective, conversation_id))
             self.gate.wait(15)
             return {"Status": "SUCCESS", "Result": {"Answer": "ok"}}
         server.submit_task = fake_submit
@@ -421,6 +421,52 @@ class AsyncQueue(Fixture):
         self.gate.set()
         for j in (a, b, c, o):
             self.wait_for(j["jobId"], "DONE")
+
+    def test_a_queued_worker_keeps_its_conversation_id_when_its_turn_starts(self):
+        a = server.submit_task_async("a1", "chloe", "CLI-A")
+        b = server.submit_task_async("a2", "chloe", "CLI-A")
+        conversation_id = "CONV-" + "A" * 32
+        c = server.submit_task_async("queued task", "noah", "CLI-A", conversation_id=conversation_id)
+        self.assertEqual(c["status"], "QUEUED")
+        self.gate.set()
+        for job in (a, b, c):
+            self.wait_for(job["jobId"], "DONE")
+        self.assertIn(("CLI-A", "queued task", conversation_id), self.started)
+
+    def test_a_job_that_cannot_be_persisted_does_not_leak_a_running_or_queue_slot(self):
+        original_write = server._write_async_job
+        server._write_async_job = lambda _data: (_ for _ in ()).throw(OSError("disk unavailable"))
+        try:
+            running = server.submit_task_async("write failure", "noah", "CLI-A")
+            self.assertEqual(running["error"], "ASYNC_JOB_PERSIST_FAILED")
+            self.assertEqual(server._ASYNC_ACTIVE, {})
+
+            with server._ASYNC_ACTIVE_LOCK:
+                server._ASYNC_ACTIVE["CLI-A"] = server.ASYNC_MAX_PER_CLIENT
+            queued = server.submit_task_async("queued write failure", "noah", "CLI-A")
+            self.assertEqual(queued["error"], "ASYNC_JOB_PERSIST_FAILED")
+            self.assertEqual(server._ASYNC_QUEUE, [])
+        finally:
+            server._write_async_job = original_write
+            with server._ASYNC_ACTIVE_LOCK:
+                server._ASYNC_ACTIVE.clear()
+                server._ASYNC_QUEUE.clear()
+
+    def test_a_thread_start_failure_marks_the_job_and_releases_the_admission(self):
+        original_thread = server.threading.Thread
+        class BrokenThread:
+            def __init__(self, *args, **kwargs):
+                pass
+            def start(self):
+                raise RuntimeError("thread pool unavailable")
+        server.threading.Thread = BrokenThread
+        try:
+            result = server.submit_task_async("start failure", "noah", "CLI-A")
+        finally:
+            server.threading.Thread = original_thread
+        self.assertEqual((result["error"], result["status"]), ("ASYNC_START_FAILED", "ERROR"))
+        self.assertEqual(server._ASYNC_ACTIVE, {})
+        self.assertEqual(server.read_async_job(result["jobId"])["status"], "ERROR")
 
     def test_a_mission_never_waits_more_than_the_limit_and_says_so(self):
         server.ASYNC_QUEUE_MAX_WAIT_SECONDS = 1

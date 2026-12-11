@@ -459,7 +459,7 @@ class ProviderEngineFile(ChainBase):
         r = self.run_local(self.plan(), [{"credit_error": True}])
         self.assertEqual(r.exit, 0, r.proc.stderr + r.stdout)
         res = self.provider_file()
-        self.assertEqual((res["status"], res["mode"], res["fallback"]), ("FALLBACK", "LOCAL", True))
+        self.assertEqual((res["status"], res["mode"], res["fallback"]), ("FALLBACK", "UNAVAILABLE", True))
         self.assertEqual((res["provider"], res["model"]), ("NONE", "NONE"), "la reponse de secours n'est jamais etiquetee Claude")
         self.assertTrue(res["fallback_reason"].startswith("NO_ENGINE_AVAILABLE"))
         self.assertIn("Aucun moteur d'IA n'a pu répondre", res["answer"])
@@ -479,7 +479,7 @@ class ProviderEngineFile(ChainBase):
         r = self.run_local(None, [{"credit_error": True}])
         res = self.provider_file()
         self.assertEqual((res["status"], res["provider"], res["fallback"]), ("FALLBACK", "ANTHROPIC", True))
-        self.assertEqual(res["answer"], "Le fournisseur IA externe n'est pas disponible. Le traitement local reste disponible.")
+        self.assertEqual(res["answer"], "Aucun moteur IA n'a pu répondre. La mission n'a pas été traitée et ne consomme aucun crédit. Réessayez lorsque le moteur sera disponible.")
         self.assertNotIn("engine", res)
 
 

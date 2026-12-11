@@ -203,27 +203,27 @@ $effectiveModel = $Model
 
 if ($effectiveProvider -eq "NONE") {
 
-    Write-Host "SELECTED : LOCAL"
+    Write-Host "SELECTED : NONE"
     Write-Host "MODEL    : NONE"
-    Write-Host "MODE     : LOCAL"
+    Write-Host "MODE     : UNAVAILABLE"
 
     $result = [ordered]@{
-        status = "SUCCESS"
-        mode = "LOCAL"
+        status = "FALLBACK"
+        mode = "UNAVAILABLE"
         provider = "NONE"
         model = "NONE"
         worker = $WorkerId
         task_id = $TaskId
         client_id = $ClientId
         project_id = $ProjectId
-        answer = "Réponse locale de secours disponible."
+        answer = "Aucun moteur IA n'est configuré pour cette mission. Elle n'a pas été traitée et ne consomme aucun crédit. Configurez un moteur IA puis réessayez."
         recommendations = @()
-        next_action = "Traiter la demande avec l'intelligence locale du Worker."
+        next_action = "Configurer un moteur IA disponible puis relancer la mission."
         security_status = "VALID"
         financial_actions = $false
         external_actions = $false
-        fallback = $false
-        fallback_reason = ""
+        fallback = $true
+        fallback_reason = "NO_PROVIDER_CONFIGURED"
         context_loaded = $contextLoaded
         memory_loaded = $memoryLoaded
         generated_at = (Get-Date).ToString("o")
@@ -406,13 +406,13 @@ else {
         Write-Host ""
         Write-Host "PROVIDER UNAVAILABLE"
         Write-Host "REASON : $providerError"
-        Write-Host "FALLBACK : LOCAL"
+        Write-Host "FALLBACK : NONE"
 
         # Avec un plan de moteurs, aucun moteur n'a repondu : la reponse de secours n'est PAS celle d'un fournisseur (jamais etiquetee ANTHROPIC), elle dit
         # honnetement pourquoi et que la mission est gratuite (Degraded -> 0 credit, Get-BKMissionCredits).
         $fallbackProvider = $effectiveProvider
         $fallbackModel = $effectiveModel
-        $fallbackAnswer = "Le fournisseur IA externe n'est pas disponible. Le traitement local reste disponible."
+        $fallbackAnswer = "Aucun moteur IA n'a pu répondre. La mission n'a pas été traitée et ne consomme aucun crédit. Réessayez lorsque le moteur sera disponible."
         if ($useEngineChain -and $effectiveProvider -eq "ANTHROPIC") {
             $fallbackProvider = "NONE"
             $fallbackModel = "NONE"
@@ -422,7 +422,7 @@ else {
 
         $result = [ordered]@{
             status = "FALLBACK"
-            mode = "LOCAL"
+            mode = "UNAVAILABLE"
             provider = $fallbackProvider
             model = $fallbackModel
             worker = $WorkerId
@@ -431,7 +431,7 @@ else {
             project_id = $ProjectId
             answer = $fallbackAnswer
             recommendations = @()
-            next_action = "Continuer avec le moteur local du Worker ou réessayer lorsque le fournisseur sera disponible."
+            next_action = "Vérifier le moteur configuré puis réessayer."
             security_status = "VALID"
             financial_actions = $false
             external_actions = $false

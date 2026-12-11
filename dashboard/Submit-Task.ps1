@@ -169,8 +169,9 @@ if ($WorkerId.ToLowerInvariant() -eq "chloe") {
                 TaskId = $Item.TaskId
                 Request = $Request
                 Worker = ([string]$Item.Worker).ToUpper()
-                Status = if ($Item.Status -eq "SUCCESS") { "EXECUTED" } else { "SECURITY_BLOCKED" }
+                Status = if ($Item.Status -eq "SUCCESS") { "EXECUTED" } elseif ($Item.Status -eq "FALLBACK") { "ENGINE_UNAVAILABLE" } else { "SECURITY_BLOCKED" }
                 Authorized = ($Item.Status -eq "SUCCESS")
+                Reason = if ($Item.Status -eq "FALLBACK") { "Moteur IA indisponible : mission non traitée, aucun crédit débité." } else { $null }
                 Origin = "CHLOE"
                 TenantId = $TenantId
                 ClientId = $ClientId
@@ -273,7 +274,8 @@ elseif (-not [string]::IsNullOrWhiteSpace($WorkerId)) {
         $DelegationCredits += $DelegatedCredits
         $DelegatedTrace = [ordered]@{
             TaskId = $DelegatedId; Request = [string]$Delegated.Objective; Worker = ([string]$Delegated.WorkerId).ToUpperInvariant()
-            Status = if ($DelegatedSucceeded) { "EXECUTED" } else { "SECURITY_BLOCKED" }; Authorized = $DelegatedSucceeded
+            Status = if ($DelegatedSucceeded) { "EXECUTED" } elseif ([string]$Delegated.Status -eq "FALLBACK") { "ENGINE_UNAVAILABLE" } else { "SECURITY_BLOCKED" }; Authorized = $DelegatedSucceeded
+            Reason = if ([string]$Delegated.Status -eq "FALLBACK") { "Moteur IA indisponible : relais non traité, aucun crédit débité." } else { $null }
             TenantId = $TenantId; ClientId = $ClientId; ProjectId = $ProjectId; ExecutionId = $ExecutionId; UserId = $UserId
             Environment = $Environment; Mode = $Mode; Result = $Delegated; ParentTaskId = $TaskId; DelegatedBy = $WorkerId.ToUpperInvariant()
             CreatedAtUtc = [DateTime]::UtcNow.ToString("o"); Level = $MissionLevelName; Credits = $DelegatedCredits
@@ -285,8 +287,9 @@ elseif (-not [string]::IsNullOrWhiteSpace($WorkerId)) {
         TaskId = $TaskId
         Request = $Request
         Worker = $WorkerId.ToUpper()
-        Status = if ($null -ne $WorkerResult -and $WorkerResult.Status -eq "SUCCESS") { "EXECUTED" } else { "SECURITY_BLOCKED" }
+        Status = if ($null -ne $WorkerResult -and $WorkerResult.Status -eq "SUCCESS") { "EXECUTED" } elseif ($null -ne $WorkerResult -and $WorkerResult.Status -eq "FALLBACK") { "ENGINE_UNAVAILABLE" } else { "SECURITY_BLOCKED" }
         Authorized = ($null -ne $WorkerResult -and $WorkerResult.Status -eq "SUCCESS")
+        Reason = if ($null -ne $WorkerResult -and $WorkerResult.Status -eq "FALLBACK") { "Moteur IA indisponible : mission non traitée, aucun crédit débité." } else { $null }
         TenantId = $TenantId
         ClientId = $ClientId
         ProjectId = $ProjectId

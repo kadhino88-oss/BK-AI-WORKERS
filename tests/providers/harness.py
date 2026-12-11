@@ -22,7 +22,7 @@ if ($env:T_PRE) { . ([scriptblock]::Create($env:T_PRE)) }
 $Splat = @{ ClientId = $env:T_CLIENT; ProjectId = "PROJ-T"; WorkerId = "noah"; TaskId = $env:T_TASK; Objective = $env:T_OBJECTIVE; Model = $env:T_MODEL }
 $global:BKWorkerDelegationContext = $null
 if ($env:T_DELEGATION_CONTEXT -eq "1") {
-    $global:BKWorkerDelegationContext = [ordered]@{ TenantId="TEN-T"; ClientId=$env:T_CLIENT; ProjectId="PROJ-T"; ExecutionId="EXEC-T"; UserId="USER-T"; SessionId="SESSION-T"; TokenId="TOKEN-T"; Token="FAKE-DELEGATION-TOKEN"; Environment="LIVE"; Mode="LIVE"; Provider="OPENAI"; ParentWorkerId="noah"; Used=$false }
+$global:BKWorkerDelegationContext = [ordered]@{ TenantId="TEN-T"; ClientId=$env:T_CLIENT; ProjectId="PROJ-T"; ExecutionId="EXEC-T"; UserId="USER-T"; SessionId="SESSION-T"; TokenId="TOKEN-T"; Token="FAKE-DELEGATION-TOKEN"; Environment="LIVE"; Mode="LIVE"; Provider="OPENAI"; ParentWorkerId="noah"; MaxHelpers=[int]$env:BK_WORKER_DELEGATION_MAX_HELPERS; DelegationCount=0; DelegatedWorkers=@(); Used=$false }
 }
 if ($env:T_SPLAT) { foreach ($P in ($env:T_SPLAT | ConvertFrom-Json).PSObject.Properties) { $Splat[$P.Name] = $P.Value } }
 $Out = & (Join-Path $env:BK_ROOT $env:T_SCRIPT) @Splat
