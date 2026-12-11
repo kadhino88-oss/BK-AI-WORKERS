@@ -43,6 +43,13 @@ t("aucune donnee du serveur interpolee dans du HTML sans esc()/num()", () => {
 t("textes venant du serveur ou du client : marques data-no-i18n", () => {
   ["d.goal", "d.title", "q.question", "s.summary", "s.handoffNote", "c.text", "x.title", "w.lastSummary"].forEach((k) => assert(new RegExp("data-no-i18n=\"1\">\\$\\{esc\\(" + k.replace(".", "\\.")).test(ui) || new RegExp("data-no-i18n=\"1\"[^`]{0,60}\\$\\{esc\\(" + k.replace(".", "\\.")).test(ui), k + " doit etre marque data-no-i18n"));
 });
+t("messages : identite worker visible, texte echappe, fil accessible et composeur adapte", () => {
+  assert(/const speaker = pjMessageSpeaker\(m\.from\)/.test(ui));
+  assert(/speaker\.kind === "worker" \? workerName\(speaker\.id\)/.test(ui), "chaque worker doit avoir son nom dans le fil");
+  assert(/pj-msg-\$\{speaker\.kind\}/.test(ui), "les classes de message viennent du type valide, pas de l'identifiant brut");
+  assert(/pj-msg-bubble[^`]*\$\{esc\(m\.text \|\| ""\)\}/.test(ui), "le texte reste echappe");
+  assert(/role="log" aria-label=/.test(ui) && /pj-types-grid/.test(ui), "fil annonce et choix de message modernise");
+});
 t("fichiers de projet : adresses construites par pjFileUrl, telechargement en piece jointe", () => {
   assert(/pjFileUrl\(pid, x\.path\)/.test(ui));
   assert(!/\/files\/\$\{/.test(ui.replace(/\/files\/final-report\.md/g, "")), "chemin de fichier non encode");

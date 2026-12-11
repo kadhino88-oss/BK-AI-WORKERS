@@ -110,10 +110,12 @@ function New-BKChloeDirectResult {
 $Plan = $null
 $PlanSource = "keywords"
 $RouteErrors = @()
+$RouteRejectedPlan = $false
 if ($PlannerOn) {
     $Route = Invoke-BKChloeRoute -Request $Request -RoutingConfig $RoutingConfig -Root $Root -Cards $Cards -Allowed $AllowedWorkers -ProjectsEnabled $ProjectsEnabled -Lang $Lang
     $ChloeUsage += @($Route.Usage)
     $RouteErrors = @($Route.Errors)
+    $RouteRejectedPlan = [bool]$Route.RejectedPlan
     if ($Route.Plan) { $Plan = $Route.Plan; $PlanSource = "model" }
 }
 
@@ -134,7 +136,7 @@ if ($null -eq $Plan) {
             return (New-BKChloeDirectResult -Text $AIRouting.DirectReply -PlanSource "legacy-ai")
         }
     }
-    if ($Ids.Count -eq 0) {
+    if ($Ids.Count -eq 0 -and -not $RouteRejectedPlan) {
         $Greetings = @("bonjour","bonsoir","salut","bjr","bsr","coucou","cc","hello","hi","hey","yo")
         $NormalizedRequest = (ConvertTo-BKAsciiLower $Request).Trim(" .!?`t`r`n")
         if ($Greetings -notcontains $NormalizedRequest) {

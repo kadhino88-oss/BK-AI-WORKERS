@@ -141,6 +141,12 @@ t("etapes: celles du plan d'abord, systeme ensuite, les reponses jamais", () => 
   assert.deepStrictEqual(rows.map((s) => s.id), ["S1", "S2", "S4"]);
   assert.deepStrictEqual(L.pjStepRows(null), []);
 });
+t("messages : identifie le client, le systeme et chaque worker sans injecter de classe", () => {
+  assert.deepStrictEqual(L.pjMessageSpeaker("client"), { kind: "client", id: "client" });
+  assert.deepStrictEqual(L.pjMessageSpeaker("system"), { kind: "system", id: "system" });
+  assert.deepStrictEqual(L.pjMessageSpeaker("Maya"), { kind: "worker", id: "maya" });
+  assert.deepStrictEqual(L.pjMessageSpeaker("../../<script>"), { kind: "team", id: "" });
+});
 t("pourcentage borne, filtres de liste", () => {
   assert.strictEqual(L.pjPercent({ percent: 140 }), 100);
   assert.strictEqual(L.pjPercent({ percent: "x" }), 0);

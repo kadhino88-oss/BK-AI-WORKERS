@@ -26,6 +26,8 @@ jobs:
           node-version: "22"
       - name: Suites Python
         run: bash tests/run-python-suites.sh
+      - name: Sauvegarde applicative et du volume agents
+        run: python3 -m unittest discover -s tests -p test_backup_script.py
 
   portfolio-agents:
     runs-on: ubuntu-latest

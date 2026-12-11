@@ -42,7 +42,7 @@ Internet --HTTPS--> Caddy (conteneur) --HTTP, réseau Docker privé--> app (cont
 | `core/trial/data/trial-missions.jsonl` | essai public : IP, Worker, date (plafonds) | en clair | non purgé |
 | `memory/runtime/status/` | mesure de disponibilité (aucune donnée personnelle) | — | 90 jours |
 
-Sauvegarde : `deploy/backup.sh` archive tout le volume en `.tgz` (non chiffré), planifié à 3 h 30 par la procédure de `deploy/DEPLOIEMENT-VPS.md`, 14 jours de conservation, sur le même serveur.
+Sauvegarde : `deploy/backup.sh` archive le volume applicatif et le volume optionnel `portfolio_state` en `.tgz` non chiffrés, selon la procédure de `deploy/DEPLOIEMENT-VPS.md`, 14 jours de conservation, sur le même serveur. Aucune sauvegarde chiffrée hors serveur ni restauration testée n'est prouvée.
 La clé `BK_SECRET_CRED_ENCRYPTION_KEY` vit dans `.env` (hôte, `chmod 600`), fourni au conteneur par `env_file` : elle n'est **pas** dans le volume, donc pas dans les sauvegardes.
 
 ## 3. Contrôles en place (avec la preuve dans le code)

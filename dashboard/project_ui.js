@@ -249,6 +249,13 @@
     return steps.filter((s) => !s.system).concat(steps.filter((s) => s.system && s.kind !== "answer"));
   }
 
+  // Identite d'un message : ne jamais mettre l'identifiant brut dans une classe CSS.
+  function pjMessageSpeaker(from) {
+    const id = String(from || "").trim().toLowerCase();
+    if (id === "client" || id === "system") return { kind: id, id };
+    return /^[a-z][a-z0-9_-]{0,39}$/.test(id) ? { kind: "worker", id } : { kind: "team", id: "" };
+  }
+
   function pjPercent(p) {
     const v = Number(p && p.percent);
     return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 0;
@@ -1192,18 +1199,33 @@
 
   function messagesHtml(d) {
     const caps = d.capabilities || {};
-    const list = (S.messages || []).slice(-50).map((m) => `<li class="pj-msg pj-msg-${m.from === "client" ? "me" : "team"}">
-        <span class="pj-msg-meta">${esc(T(m.from === "client" ? "Vous" : "L'équipe"))} · ${esc(T({ note: "précision", change: "modification", question: "question", answer: "réponse" }[m.type] || m.type || ""))} · ${esc(when(m.ts))}</span>
-        <p data-no-i18n="1">${esc(m.text || "")}</p></li>`).join("");
+    const messages = (S.messages || []).slice(-50);
+    const list = messages.map((m) => {
+      const speaker = pjMessageSpeaker(m.from);
+      const author = speaker.kind === "client" ? T("Vous") : speaker.kind === "system" ? T("Système")
+        : speaker.kind === "worker" ? workerName(speaker.id) : T("L'équipe");
+      const initial = [...String(author || "·").trim()][0] || "·";
+      const kind = T({ note: "précision", change: "modification", question: "question", answer: "réponse" }[m.type] || m.type || "");
+      return `<li class="pj-msg pj-msg-${speaker.kind}">
+        <span class="pj-msg-avatar" aria-hidden="true">${esc(initial.toLocaleUpperCase(locale()))}</span>
+        <div class="pj-msg-main"><div class="pj-msg-meta"><strong class="pj-msg-author"${speaker.kind === "worker" ? ' data-no-i18n="1"' : ""}>${esc(author)}</strong>
+          ${kind ? `<span class="pj-msg-kind">${esc(kind)}</span>` : ""}<time class="pj-msg-time" datetime="${esc(m.ts || "")}">${esc(when(m.ts))}</time></div>
+          <div class="pj-msg-bubble" data-no-i18n="1">${esc(m.text || "")}</div></div></li>`;
+    }).join("");
     const type = S.msgType || "note";
     const types = [["note", "Précision", "Une information pour les prochaines étapes, sans changer le plan."], ["change", "Modification", "Changer ce qui doit être produit : le plan est révisé."], ["question", "Question", "Une réponse rapide de l'équipe, même si le projet est en pause."]];
     const form = caps.canMessage ? `<form class="pj-msg-form">
-        <fieldset class="pj-types"><legend>${esc(T("Type de message"))}</legend>${types.map(([v, l, h]) => `<label class="pj-type"><input type="radio" name="pj-mtype" value="${v}"${v === type ? " checked" : ""}> <strong>${esc(T(l))}</strong> <span class="pj-muted">${esc(T(h))}</span></label>`).join("")}</fieldset>
+        <div class="pj-composer-heading"><strong>${esc(T("Écrire à l'équipe"))}</strong><span>${esc(T("Chloé transmettra votre message au bon worker."))}</span></div>
+        <fieldset class="pj-types"><legend>${esc(T("Comment souhaitez-vous guider le projet ?"))}</legend><div class="pj-types-grid">${types.map(([v, l, h]) => `<label class="pj-type"><input type="radio" name="pj-mtype" value="${v}"${v === type ? " checked" : ""}><span class="pj-type-copy"><strong>${esc(T(l))}</strong><span>${esc(T(h))}</span></span></label>`).join("")}</div></fieldset>
         <label class="sr-only" for="pj-msg-text">${esc(T("Votre message"))}</label>
         <textarea id="pj-msg-text" rows="3" maxlength="4000" placeholder="${esc(T("Écrivez à l'équipe…"))}"></textarea>
-        <div class="pj-row"><button type="submit" class="btn btn-gold">${esc(T("Envoyer"))}</button><span class="pj-muted" aria-live="polite" data-msg-status></span></div>
+        <div class="pj-composer-footer"><span class="pj-muted" aria-live="polite" data-msg-status></span><button type="submit" class="btn btn-gold">${esc(T("Envoyer"))}<span aria-hidden="true"> ↑</span></button></div>
         <div class="pj-form-error" hidden role="alert"></div></form>` : `<p class="pj-muted">${esc(T("Ce projet est terminé : démarrez un nouveau projet pour une nouvelle demande."))}</p>`;
-    return `${S.messages === null ? `<p class="pj-muted">${esc(T("Chargement des messages…"))}</p>` : (list ? `<ul class="pj-msgs">${list}</ul>` : `<p class="pj-muted">${esc(T("Aucun message pour le moment. Vous pouvez écrire à l'équipe à tout moment."))}</p>`)}${form}`;
+    const history = S.messages === null ? `<p class="pj-muted">${esc(T("Chargement des messages…"))}</p>` : list
+      ? `<ul class="pj-msgs" role="log" aria-label="${esc(T("Conversation du projet"))}" aria-live="polite">${list}</ul>`
+      : `<div class="pj-msg-empty"><span aria-hidden="true">✦</span><strong>${esc(T("La conversation commence ici"))}</strong><p>${esc(T("Écrivez à Chloé : le worker concerné et ses réponses apparaîtront dans ce fil."))}</p></div>`;
+    return `<section class="pj-conversation"><header class="pj-conversation-head"><div><span class="pj-conversation-eyebrow">${esc(T("Équipe du projet"))}</span><h3>${esc(T("Conversation"))}</h3><p>${esc(T("Vos échanges avec Chloé et les workers, réunis au même endroit."))}</p></div>
+      ${messages.length ? `<span class="pj-conversation-count">${esc(TF("{n} message(s)", { n: num(messages.length) }))}</span>` : ""}</header>${history}<div class="pj-composer-wrap">${form}</div></section>`;
   }
 
   // ------------------------------------------------------------------ colonne : budget et quota
