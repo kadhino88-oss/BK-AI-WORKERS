@@ -143,7 +143,8 @@ if(Test-Path -LiteralPath $SkillRegistry -PathType Leaf){
 # AI-PROVIDER-ENGINE.ps1 revalide lui-meme le Global Security
 # Gate avant de deleguer au moteur reel. On lui donne le meme
 # contexte reel, plus les parametres metier Worker/Task/Objectif.
-$PreviousDelegationContext = $global:BKWorkerDelegationContext
+# Une mission autonome peut demarrer dans un nouveau processus PowerShell (StrictMode actif).
+$PreviousDelegationContext = Get-Variable -Name BKWorkerDelegationContext -Scope Global -ValueOnly -ErrorAction SilentlyContinue
 $global:BKWorkerDelegationContext = $null
 if ($env:BK_WORKER_DELEGATION_MAX_HELPERS -match '^[1-9]$') {
     $global:BKWorkerDelegationContext = [ordered]@{
