@@ -157,18 +157,32 @@ class WiringTests(unittest.TestCase):
         self.assertTrue(svc2.create_project(CUST, "Creer un site vitrine", "chloe")["projectId"])
 
     def test_a_project_is_refused_when_the_planned_engine_cannot_run_long_projects(self):
-        srv, svc, _api = self.build({CUST: {"planId": "equipe"}})
+        srv, svc, _api = self.build({CUST: {"planId": "equipe"}}, env={"BK_PROJECTS": "1", "BK_SECRET_ANTHROPIC": "test-only"})
         self.assertTrue(svc.create_project(CUST, "Creer un site vitrine", "chloe")["projectId"])          # sans moteur choisi : comme avant
-        srv.engine_capabilities = lambda c, lvl=None: {"engine": "ollama", "longProjects": False}
+        seen_levels = []
+        srv.engine_capabilities = lambda c, lvl=None: (seen_levels.append(lvl) or {"engine": "ollama", "longProjects": False})
         with self.assertRaises(Exception) as cm:
-            svc.create_project(CUST, "Creer un autre site vitrine", "chloe")
+            svc.create_project(CUST, "Creer un autre site vitrine", "chloe", level="approfondi")
         self.assertEqual(cm.exception.code, "ENGINE_NO_PROJECTS")
+        self.assertEqual(seen_levels, ["approfondi"])
+        self.assertIn("Réglages > Moteur IA", str(cm.exception))
+        self.assertIn("Aucun projet n'a été créé ni crédit débité", str(cm.exception))
+        explicit = svc.create_project(CUST, "Creer un projet avec Claude", "chloe", project_engine="anthropic")
+        self.assertEqual(svc.store.state(explicit["projectId"])["projectEngine"], "anthropic")
         srv.engine_capabilities = lambda c, lvl=None: {"engine": "anthropic", "longProjects": True}
         self.assertTrue(svc.create_project(CUST, "Creer un troisieme site vitrine", "chloe")["projectId"])
         def boom(c, lvl=None):
             raise RuntimeError("reglages illisibles")
         srv.engine_capabilities = boom                                                                   # un souci de reglages ne bloque jamais un projet
         self.assertTrue(svc.create_project(CUST, "Creer un quatrieme site vitrine", "chloe")["projectId"])
+
+    def test_explicit_project_engine_requires_the_server_credential(self):
+        srv, svc, _api = self.build({CUST: {"planId": "equipe"}}, env={"BK_PROJECTS": "1"})
+        srv.engine_capabilities = lambda c, lvl=None: {"engine": "ollama", "longProjects": False}
+        with self.assertRaises(Exception) as cm:
+            svc.create_project(CUST, "Creer un projet", "chloe", project_engine="anthropic")
+        self.assertEqual(cm.exception.code, "ENGINE_NO_PROJECTS")
+        self.assertIn("Claude n'est pas configuré", str(cm.exception))
 
     def test_the_runner_limits_come_from_the_environment(self):
         saved = {k: os.environ.get(k) for k in ("BK_PROJECT_STEPS_GLOBAL", "BK_PROJECT_STEPS_PER_CLIENT")}

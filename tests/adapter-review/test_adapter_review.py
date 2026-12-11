@@ -22,7 +22,7 @@ DRIVER = r'''
 $ErrorActionPreference = "Stop"
 . (Join-Path $env:BK_ROOT "_test/fake_api.ps1")
 if ($env:T_DELEGATION_CONTEXT -eq "1") {
-    $global:BKWorkerDelegationContext = [ordered]@{ TenantId="TEN-T"; ClientId=$env:T_CLIENT; ProjectId="PROJ-T"; ExecutionId="EXEC-T"; UserId="USER-T"; SessionId="SESSION-T"; TokenId="TOKEN-T"; Token="FAKE-DELEGATION-TOKEN"; Environment="LIVE"; Mode="LIVE"; Provider="ANTHROPIC"; ParentWorkerId="noah"; Used=$false }
+    $global:BKWorkerDelegationContext = [ordered]@{ TenantId="TEN-T"; ClientId=$env:T_CLIENT; ProjectId="PROJ-T"; ExecutionId="EXEC-T"; UserId="USER-T"; SessionId="SESSION-T"; TokenId="TOKEN-T"; Token="FAKE-DELEGATION-TOKEN"; Environment="LIVE"; Mode="LIVE"; Provider="ANTHROPIC"; ParentWorkerId="noah"; MaxHelpers=[int]$env:BK_WORKER_DELEGATION_MAX_HELPERS; DelegationCount=0; DelegatedWorkers=@(); Used=$false }
 }
 $Out = & (Join-Path $env:BK_ROOT "core/ai/adapters/ANTHROPIC-ADAPTER.ps1") `
     -ClientId $env:T_CLIENT -ProjectId "PROJ-T" -WorkerId "noah" -TaskId $env:T_TASK `
@@ -152,7 +152,7 @@ class AdapterReview(unittest.TestCase):
         self.assertEqual(r.result["delegations"][0]["WorkerId"], "LEA")
         self.assertEqual(r.result["delegations"][0]["Answer"], "Livrable delegue")
         self.assertEqual(r.log[0]["toolNames"].count("delegate_to_worker"), 1)
-        self.assertIn("TEAM HANDOFF", r.log[0]["systemText"])
+        self.assertIn("TEAM WORKFLOW", r.log[0]["systemText"])
 
     def test_system_prompt_is_a_cacheable_block_on_every_call(self):
         r = self.run_case([msg([tool_use(1, "gmail", "READ_MESSAGE", {"Id": "1"})], "tool_use"), msg([text_block("ok")])])

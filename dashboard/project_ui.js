@@ -1452,6 +1452,7 @@
       <label class="pj-file-input">${esc(T("Joindre des fichiers (facultatif) : textes, tableaux, PDF, images"))}
         <input type="file" name="inputs" multiple accept="${PJ_INPUT_EXT.map((x) => "." + x).join(",")}"></label>
       ${wid === "chloe" ? `<div class="pj-triage-box"><button type="button" class="btn btn-ghost pj-small" data-pj="triage">${esc(T("Demander à Chloé : projet ou simple mission ?"))}</button><div class="pj-triage" aria-live="polite"></div></div>` : ""}
+      <div class="pj-engine-choice" hidden></div>
       <div class="pj-form-error" hidden role="alert"></div>
       <div class="pj-row pj-dialog-actions"><button type="submit" class="btn btn-gold">${esc(T("Préparer le plan"))}</button>
         <button type="button" class="btn btn-ghost" data-pj="close">${esc(T("Fermer"))}</button></div>
@@ -1465,9 +1466,24 @@
     const goal = form.querySelector("#pj-goal");
     const counter = form.querySelector("#pj-goal-count");
     const err = form.querySelector(".pj-form-error");
+    const engineChoice = form.querySelector(".pj-engine-choice");
     const upd = () => { counter.textContent = TF("{n} / {m} caractères", { n: num(goal.value.length), m: num(PJ_GOAL_MAX) }); };
     goal.addEventListener("input", upd);
     upd();
+    const refreshProjectEngineChoice = async () => {
+      const level = form.querySelector('[name="level"]').value;
+      let status;
+      try { status = await api("GET", "/api/engine?level=" + encodeURIComponent(level)); }
+      catch (_) { engineChoice.hidden = true; return; }
+      const caps = status.status === 200 && status.data ? status.data.capabilities : null;
+      if (!caps || caps.longProjects !== false) { engineChoice.hidden = true; engineChoice.innerHTML = ""; return; }
+      engineChoice.hidden = false;
+      engineChoice.innerHTML = '<label class="pj-engine-option"><input type="checkbox" name="projectEngine" value="anthropic"> <strong>' +
+        esc(T("Utiliser Claude pour ce projet")) + '</strong></label><p class="pj-muted">' +
+        esc(T("Chloé reste responsable du projet. Claude exécute les étapes persistantes ; le coût réel est compté dans le plafond de crédits du projet. Si le démarrage automatique est coché, le travail commence dès que le plan est prêt.")) + '</p>';
+    };
+    refreshProjectEngineChoice();
+    form.querySelector('[name="level"]').addEventListener("change", refreshProjectEngineChoice);
     let recipeId = opts.recipeId || null;
     form.querySelector('[data-pj="close"]').addEventListener("click", closeDialog);
     // Recettes (savoir-faire du Worker) : affichees seulement si le serveur en connait.
@@ -1518,6 +1534,8 @@
       if (e2) { showError(err, { data: { detail: T(e2) } }); return; }
       const body = { goal: goal.value.trim(), workerId: wid, level: form.querySelector('[name="level"]').value, autoStart: form.querySelector('[name="autostart"]').checked,
         language: (typeof G.BK_LANG === "function" && G.BK_LANG() === "en") ? "en" : "fr" };
+      const projectEngine = form.querySelector('[name="projectEngine"]');
+      if (projectEngine && projectEngine.checked) body.projectEngine = projectEngine.value;
       const cap = parseInt(form.querySelector('[name="cap"]').value, 10);
       if (Number.isFinite(cap)) body.creditsCap = cap;
       if (recipeId) body.recipeId = recipeId;

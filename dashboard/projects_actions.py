@@ -147,7 +147,7 @@ class ActionMixin:
         return written
 
     def create_project(self, client_id, goal, worker_id="chloe", recipe_id=None, level="standard", credits_cap=None, auto_start=False, language=None,
-                       inputs=None):
+                       inputs=None, project_engine=None):
         """Crée un projet : l'étape de planification est mise en file. Renvoie {"projectId","status","queuePosition"}."""
         self.require_enabled()
         if not ps.CLIENT_ID_RE.match(client_id or ""):
@@ -163,11 +163,13 @@ class ActionMixin:
         worker_id = str(worker_id or "chloe").lower()
         if not re.match(r"^[a-z]{2,20}\Z", worker_id):
             raise ps.ProjectError("INVALID_INPUT", "Worker invalide.", field="workerId")
+        if project_engine not in (None, "", "anthropic"):
+            raise ps.ProjectError("INVALID_INPUT", "Moteur de projet invalide.", field="projectEngine")
         if level not in LEVELS:
             raise ps.ProjectError("INVALID_INPUT", "Niveau : « standard » ou « approfondi ».", field="level")
         plan_id = self._check_allowed(client_id)
         self.check_client_disk(client_id, plan_id)
-        refusal = self._engine_gate_fn(client_id, level) if self._engine_gate_fn else None
+        refusal = self._engine_gate_fn(client_id, level, project_engine or None) if self._engine_gate_fn else None
         if refusal:   # moteur choisi par le proprietaire (docs/PROVIDERS.md) sans les capacites d'un projet long : on le dit, on ne lance pas sur Claude en cachette
             raise ps.ProjectError("ENGINE_NO_PROJECTS", refusal)
         scope = self.scope_of(client_id, fresh=True)
@@ -221,7 +223,7 @@ class ActionMixin:
                 "recipeId": recipe, "language": lang, "createdUtc": now_iso, "createdNs": time.time_ns(), "startedUtc": None, "finishedUtc": None, "updatedUtc": now_iso,
                 "status": "QUEUED" if go_queue else "PLANNING", "waitingFor": None, "statusReason": "QUEUED" if go_queue else "CREATED", "resumeAtUtc": None,
                 "statusSinceUtc": now_iso, "previousStatus": None, "activeSeconds": 0.0, "seq": 0,
-                "level": level, "autoStart": bool(auto_start), "planVersion": 0, "planApproved": False, "phase": "plan", "steps": {},
+                "level": level, "projectEngine": project_engine or "account", "autoStart": bool(auto_start), "planVersion": 0, "planApproved": False, "phase": "plan", "steps": {},
                 "budget": {"creditsCap": 0, "creditsCharged": 0, "chfCeiling": 0.0, "chfSpent": 0.0, "estimate": {}, "capSetByClient": False},
                 "counters": {"stepsRun": 0, "replans": 0, "verifyRounds": 0, "fixRounds": 0, "noProgress": 0, "apiRetries": 0, "approvalsQueued": 0},
                 "scope": {}, "questions": [], "answers": {}, "inboxProcessed": [], "notify": {}, "approvals": {"counts": {}, "pending": 0},

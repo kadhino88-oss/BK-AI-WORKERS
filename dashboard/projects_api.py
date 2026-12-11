@@ -403,7 +403,8 @@ class ProjectsAPI:
         try:
             out = self.service.create_project(
                 r.client_id, body.get("goal"), body.get("workerId") or "chloe", recipe_id=body.get("recipeId"), level=body.get("level") or "standard",
-                credits_cap=body.get("creditsCap"), auto_start=bool(body.get("autoStart")), language=body.get("language"), inputs=body.get("inputs"))
+                credits_cap=body.get("creditsCap"), auto_start=bool(body.get("autoStart")), language=body.get("language"), inputs=body.get("inputs"),
+                project_engine=body.get("projectEngine"))
         except ps.ProjectError as e:
             if STATUS_OF.get(e.code, 400) == 400 and self.rate_ok is None:
                 self.limiter.refund(("create", r.client_id))               # une saisie invalide n'a rien créé : elle ne consomme pas le quota

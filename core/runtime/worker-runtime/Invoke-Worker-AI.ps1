@@ -150,7 +150,8 @@ if ($env:BK_WORKER_DELEGATION_MAX_HELPERS -match '^[1-9]$') {
     $global:BKWorkerDelegationContext = [ordered]@{
         TenantId = $TenantId; ClientId = $ClientId; ProjectId = $ProjectId; ExecutionId = $ExecutionId
         UserId = $UserId; SessionId = $SessionId; TokenId = $TokenId; Token = $Token
-        Environment = $Environment; Mode = $Mode; Provider = $Provider; ParentWorkerId = $WorkerId; Used = $false
+        Environment = $Environment; Mode = $Mode; Provider = $Provider; ParentWorkerId = $WorkerId
+        MaxHelpers = [int]$env:BK_WORKER_DELEGATION_MAX_HELPERS; DelegationCount = 0; DelegatedWorkers = @(); Used = $false
     }
 }
 try {
@@ -228,10 +229,9 @@ $result=[ordered]@{
     Mode=$Mode
     Provider=$(Get-ProviderField $ProviderResult 'provider')
     Model=$(Get-ProviderField $ProviderResult 'model')
-    # FALLBACK = fournisseur externe indisponible (ex : credit epuise), le
-    # traitement local a pris le relais : la mission n'est pas un echec de
-    # securite, mais elle est marquee Degraded pour que l'UI l'indique.
-    Status=$(if ($(Get-ProviderField $ProviderResult 'status') -eq "FALLBACK") { "SUCCESS" } else { $(Get-ProviderField $ProviderResult 'status') })
+    # FALLBACK signifie qu'aucun moteur n'a produit de reponse. Ne pas le
+    # convertir en succes : cela ferait croire au client que la mission est faite.
+    Status=$(Get-ProviderField $ProviderResult 'status')
     Degraded=[bool]$(Get-ProviderField $ProviderResult 'fallback')
     FallbackReason=$(Get-ProviderField $ProviderResult 'fallback_reason')
     Answer=$(Get-ProviderField $ProviderResult 'answer')

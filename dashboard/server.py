@@ -28,6 +28,7 @@ import trust_pages
 import installations as inst
 import usage_wiring
 import provider_router
+import conversations as conversation_store
 
 # ---------------------------------------------------------------------
 # Ecritures concurrentes (2026-09-28) : le serveur traite les requetes en
@@ -557,7 +558,7 @@ def detect_reply_language(text):
     return None
 
 
-def submit_task(worker_hint_text, worker_id="", plan_only=False, client_id="", level=None, chloe_mode=None):
+def submit_task(worker_hint_text, worker_id="", plan_only=False, client_id="", level=None, chloe_mode=None, conversation_id=""):
     """Appelle le vrai pipeline via Submit-Task.ps1 (PowerShell).
     Le resultat est ecrit par le script dans un fichier temporaire
     dedie (evite tout parsing fragile de stdout, pollue par les
@@ -596,6 +597,10 @@ def submit_task(worker_hint_text, worker_id="", plan_only=False, client_id="", l
         if client_id:
             cmd += ["-ClientId", client_id]
         child_env = dict(os.environ)
+        if conversation_id and conversation_store.conversation_exists(ROOT, client_id, str(worker_id or "chloe").lower(), conversation_id):
+            child_env["BK_CONVERSATION_ID"] = conversation_id
+        else:
+            child_env.pop("BK_CONVERSATION_ID", None)
         reply_lang = detect_reply_language(worker_hint_text)
         if reply_lang:
             child_env["BK_REPLY_LANG"] = reply_lang
@@ -651,11 +656,11 @@ def submit_task(worker_hint_text, worker_id="", plan_only=False, client_id="", l
         if not is_chloe and worker_id and client_id and client_id != "CLI-TRIAL-PUBLIC":
             try:
                 allowed_ids = get_worker_ids() if allowed_env is None else ([] if allowed_env == "-" else [x.strip().lower() for x in allowed_env.split(",") if x.strip()])
-                has_peer = any(x != str(worker_id).lower() and x != "chloe" for x in allowed_ids)
                 level_cost = level_credits(lvl) if lvl else 1
                 remaining = get_billing(client_id).get("creditsRemaining")
-                paid_slots = 2 if client_id == DASHBOARD_CLIENT_ID else (int(remaining or 0) // max(1, level_cost))
-                helper_slots = 1 if has_peer and paid_slots >= 2 else 0
+                paid_slots = 4 if client_id == DASHBOARD_CLIENT_ID else (int(remaining or 0) // max(1, level_cost))
+                peer_count = len([x for x in allowed_ids if x not in (str(worker_id).lower(), "chloe")])
+                helper_slots = min(3, peer_count, max(0, paid_slots - 1))
                 if usage_run.workers is not None:
                     helper_slots = min(helper_slots, max(0, int(usage_run.workers) - 1))
                 if helper_slots:
@@ -818,6 +823,20 @@ def _async_acquire_or_queue(client_id, job_id):
         return "QUEUED", len(_ASYNC_QUEUE)
 
 
+def _async_rollback_admission(client_id, job_id, state):
+    """Libere l'admission si le job ne peut pas etre persiste ou lance."""
+    with _ASYNC_ACTIVE_LOCK:
+        if state == "RUN":
+            left = _ASYNC_ACTIVE.get(client_id, 0) - 1
+            if left > 0:
+                _ASYNC_ACTIVE[client_id] = left
+            else:
+                _ASYNC_ACTIVE.pop(client_id, None)
+        else:
+            _ASYNC_QUEUE[:] = [item for item in _ASYNC_QUEUE if item["job"] != job_id]
+        _ASYNC_TURN.notify_all()
+
+
 def _async_wait_turn(client_id, job_id, max_wait):
     """Attend (dans le thread de la mission, sans rien consommer) que ce soit son tour. True : la place est prise. False : trop long, retiree de la file."""
     end = time.time() + max_wait
@@ -887,7 +906,7 @@ def submit_task_limited(objective, **kw):
         _async_release(cid)
 
 
-def submit_task_async(objective, worker_id="", client_id="", plan_only=False, level=None, chloe_mode=None):
+def submit_task_async(objective, worker_id="", client_id="", plan_only=False, level=None, chloe_mode=None, conversation_id=""):
     """Lance une mission en arriere-plan, renvoie un jobId a interroger.
     Le job (runtime/async-jobs/<jobId>.json) passe de RUNNING a DONE/ERROR.
     IMPORTANT : le job n'est PAS un TASK-*.json -> aucun double comptage de
@@ -904,7 +923,12 @@ def submit_task_async(objective, worker_id="", client_id="", plan_only=False, le
     base = {"jobId": job_id, "status": "RUNNING" if state == "RUN" else "QUEUED", "clientId": client_id,
             "worker": worker_id or "chloe", "objective": objective,
             "planOnly": bool(plan_only), "createdAtUtc": now}
-    _write_async_job(base)
+    try:
+        _write_async_job(base)
+    except Exception as exc:  # noqa: BLE001 - une panne disque ne doit pas reserver une place de mission pour toujours
+        _async_rollback_admission(client_id, job_id, state)
+        print("[async] job persistence failed: " + type(exc).__name__, flush=True)
+        return {"error": "ASYNC_JOB_PERSIST_FAILED", "detail": "La mission n'a pas pu être enregistrée. Réessayez dans un instant."}
 
     def _run():
         record = dict(base)
@@ -926,7 +950,8 @@ def submit_task_async(objective, worker_id="", client_id="", plan_only=False, le
         try:
             _JOB_CONTEXT.job_id = job_id
             result = submit_task(objective, worker_id=worker_id,
-                                 plan_only=plan_only, client_id=client_id, level=level, **({"chloe_mode": chloe_mode} if chloe_mode else {}))
+                                 plan_only=plan_only, client_id=client_id, level=level, conversation_id=conversation_id,
+                                 **({"chloe_mode": chloe_mode} if chloe_mode else {}))
             if not plan_only:
                 try:
                     result = attach_pending_action(result)
@@ -963,7 +988,19 @@ def submit_task_async(objective, worker_id="", client_id="", plan_only=False, le
             _JOB_CONTEXT.job_id = ""
             _async_release(client_id)
 
-    threading.Thread(target=_run, daemon=True).start()
+    try:
+        threading.Thread(target=_run, daemon=True).start()
+    except Exception as exc:  # noqa: BLE001
+        _async_rollback_admission(client_id, job_id, state)
+        record = dict(base, status="ERROR", errorCode="ASYNC_START_FAILED",
+                      error="La mission n'a pas pu démarrer. Réessayez dans un instant.",
+                      finishedAtUtc=datetime.datetime.utcnow().isoformat() + "Z")
+        try:
+            _write_async_job(record)
+        except Exception:
+            pass
+        print("[async] job start failed: " + type(exc).__name__, flush=True)
+        return {"error": "ASYNC_START_FAILED", "detail": record["error"], "jobId": job_id, "status": "ERROR"}
     out = {"jobId": job_id, "status": base["status"]}
     if state == "QUEUED":
         out["queuePosition"] = info
@@ -3464,7 +3501,7 @@ def _picker_plans(current_plan_id, state):
 
 # Une mission refusee ou n'ayant rien produit ne coute aucun credit : refusee par la securite, Worker non embauche, verification de Chloe
 # demandee, ou traitee par le repli local parce que le fournisseur d'IA etait indisponible (Result.Degraded : le client n'a pas eu de vraie reponse).
-NON_BILLABLE_TASK_STATUSES = {"BLOCKED", "SECURITY_BLOCKED", "NEEDS_CHLOE_VERIFICATION", "WORKER_NOT_INCLUDED"}
+NON_BILLABLE_TASK_STATUSES = {"BLOCKED", "SECURITY_BLOCKED", "NEEDS_CHLOE_VERIFICATION", "WORKER_NOT_INCLUDED", "ENGINE_UNAVAILABLE"}
 
 
 def task_credits(data):
@@ -5385,6 +5422,38 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_account_required()
                 return
             self._send_json(installations_payload(client_id))
+        elif path.startswith("/api/workers/") and "/conversations" in path:
+            parts = path.strip("/").split("/")
+            wid = parts[2].lower() if len(parts) >= 4 and parts[0:2] == ["api", "workers"] else ""
+            if wid not in get_worker_ids() and wid != "chloe":
+                self._send_json({"error": "UNKNOWN_WORKER"}, 404)
+                return
+            client_id = self._resolve_client_id()
+            if not client_id:
+                self._send_account_required()
+                return
+            block = worker_block(client_id, wid)
+            if block:
+                self._send_json(block, 403)
+                return
+            if len(parts) == 4 and parts[3] == "conversations":
+                self._send_json({"conversations": conversation_store.list_conversations(ROOT, client_id, wid)})
+                return
+            if len(parts) == 5 and parts[3] == "conversations":
+                messages = conversation_store.read_messages(ROOT, client_id, wid, parts[4])
+                if messages is None:
+                    self._send_json({"error": "CONVERSATION_NOT_FOUND"}, 404)
+                    return
+                for message in messages:
+                    if message.get("taskId"):
+                        message["pendingAction"] = attach_pending_action({"TaskId": message["taskId"]}).get("pendingAction")
+                    for handoff in message.get("delegations") or []:
+                        if isinstance(handoff, dict) and handoff.get("taskId"):
+                            child_actions = attach_pending_action({"TaskId": handoff["taskId"]})
+                            handoff["pendingActions"] = child_actions.get("pendingActions") or ([child_actions["pendingAction"]] if child_actions.get("pendingAction") else [])
+                self._send_json({"messages": messages})
+                return
+            self._send_json({"error": "NOT_FOUND"}, 404)
         elif path.startswith("/api/workers/") and path.endswith("/activity"):
             wid = path.split("/")[3]
             if wid not in get_worker_ids() and wid != "chloe":
@@ -5798,6 +5867,39 @@ class Handler(BaseHTTPRequestHandler):
         if PROJECTS_API.handle_post(self, path, parsed):  # projets (dormant : BK_PROJECTS=1)
             return
 
+        parts = path.strip("/").split("/")
+        if len(parts) in (4, 6) and parts[:2] == ["api", "workers"] and parts[3] == "conversations":
+            wid = parts[2].lower()
+            if wid not in get_worker_ids() and wid != "chloe":
+                self._send_json({"error": "UNKNOWN_WORKER"}, 404)
+                return
+            client_id = self._resolve_client_id()
+            if not client_id:
+                self._send_account_required()
+                return
+            block = worker_block(client_id, wid)
+            if block:
+                self._send_json(block, 403)
+                return
+            body = self._read_json_limited(8192)
+            if body is None:
+                return
+            if len(parts) == 4:
+                item = conversation_store.create_conversation(ROOT, client_id, wid, body.get("title", ""))
+                self._send_json(item or {"error": "INVALID_CONVERSATION"}, 201 if item else 400)
+                return
+            conversation_id, action = parts[4], parts[5]
+            if action == "rename":
+                item = conversation_store.rename_conversation(ROOT, client_id, wid, conversation_id, body.get("title", ""))
+                self._send_json(item or {"error": "CONVERSATION_NOT_FOUND"}, 200 if item else 404)
+                return
+            if action == "delete":
+                deleted = conversation_store.delete_conversation(ROOT, client_id, wid, conversation_id)
+                self._send_json({"ok": deleted} if deleted else {"error": "CONVERSATION_NOT_FOUND"}, 200 if deleted else 404)
+                return
+            self._send_json({"error": "NOT_FOUND"}, 404)
+            return
+
         if path == "/api/gate/login":
             # Route publique : taille du corps plafonnee (413 au-dela), un
             # Content-Length absurde ou non numerique ne doit ni lever
@@ -6124,7 +6226,12 @@ class Handler(BaseHTTPRequestHandler):
             if not objective:
                 self._send_json({"error": "OBJECTIVE_REQUIRED"}, 400)
                 return
-            res = submit_task_async(objective, worker_id="chloe", client_id=client_id, level=body.get("level"), chloe_mode=_chloe_mode_of(body))
+            conversation_id = str(body.get("conversationId") or "")
+            if conversation_id and not conversation_store.conversation_exists(ROOT, client_id, "chloe", conversation_id):
+                self._send_json({"error": "CONVERSATION_NOT_FOUND"}, 404)
+                return
+            res = submit_task_async(objective, worker_id="chloe", client_id=client_id, level=body.get("level"),
+                                    chloe_mode=_chloe_mode_of(body), conversation_id=conversation_id)
             self._send_json(res, 429 if res.get("error") else 202)
         elif path == "/api/chloe/triage":
             # Aiguillage « mission ou projet ? » (BK_PROJECTS=1 seulement, comme les routes du moteur de projets) : Chloe lit la demande, dit si c'est une
@@ -6257,7 +6364,11 @@ class Handler(BaseHTTPRequestHandler):
             if not objective:
                 self._send_json({"error": "OBJECTIVE_REQUIRED"}, 400)
                 return
-            res = submit_task_async(objective, worker_id=wid, client_id=client_id, level=body.get("level"))
+            conversation_id = str(body.get("conversationId") or "")
+            if conversation_id and not conversation_store.conversation_exists(ROOT, client_id, wid, conversation_id):
+                self._send_json({"error": "CONVERSATION_NOT_FOUND"}, 404)
+                return
+            res = submit_task_async(objective, worker_id=wid, client_id=client_id, level=body.get("level"), conversation_id=conversation_id)
             self._send_json(res, 429 if res.get("error") else 202)
         elif path == "/api/connector-action/confirm":
             client_id = self._resolve_client_id()

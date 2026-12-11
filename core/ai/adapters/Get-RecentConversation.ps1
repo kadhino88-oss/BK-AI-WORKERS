@@ -22,8 +22,13 @@
 $Script:BKTrialClientId = "CLI-TRIAL-PUBLIC"
 
 function Get-BKThreadPath {
-    param([string]$Root, [string]$ClientId, [string]$WorkerId)
+    param([string]$Root, [string]$ClientId, [string]$WorkerId, [string]$ConversationId = "")
     if ($ClientId -notmatch '^[A-Za-z0-9_-]{1,80}$' -or $WorkerId -notmatch '^[A-Za-z0-9_-]{1,40}$') { return $null }
+    if ([string]::IsNullOrWhiteSpace($ConversationId)) { $ConversationId = [string]$env:BK_CONVERSATION_ID }
+    if ($ConversationId -and $ConversationId -ne "legacy") {
+        if ($ConversationId -notmatch '^CONV-[A-F0-9]{32}$') { return $null }
+        return (Join-Path (Join-Path (Join-Path $Root "runtime/threads") $ClientId) ($WorkerId.ToUpperInvariant() + "--" + $ConversationId + ".jsonl"))
+    }
     return (Join-Path (Join-Path (Join-Path $Root "runtime/threads") $ClientId) ($WorkerId.ToUpperInvariant() + ".jsonl"))
 }
 
@@ -46,12 +51,14 @@ function Add-BKConversationTurn {
         [string]$Request = "",
         [string]$Answer = "",
         $Files = @(),
-        $Actions = @()
+        $Actions = @(),
+        $Delegations = @()
     )
     try {
         if ($ClientId -eq $Script:BKTrialClientId) { return }
         if ([string]::IsNullOrWhiteSpace($Request) -or [string]::IsNullOrWhiteSpace($Answer)) { return }
-        $Path = Get-BKThreadPath -Root $Root -ClientId $ClientId -WorkerId $WorkerId
+        $ConversationId = [string]$env:BK_CONVERSATION_ID
+        $Path = Get-BKThreadPath -Root $Root -ClientId $ClientId -WorkerId $WorkerId -ConversationId $ConversationId
         if (-not $Path) { return }
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path) | Out-Null
 
@@ -64,9 +71,26 @@ function Add-BKConversationTurn {
             answer  = (Limit-BKHeadTail -Text $Answer -Max 20000)
             files   = $FileNames
             actions = $ActionList
+            delegations = @(@($Delegations) | Where-Object { $_ } | ForEach-Object { [ordered]@{ workerId = [string]$_.WorkerId; answer = [string]$_.Answer; taskId = [string]$_.TaskId; objective = [string]$_.Objective; status = [string]$_.Status; errorCode = [string]$_.ErrorCode } })
         }
         $Line = ($Entry | ConvertTo-Json -Compress -Depth 5)
         [System.IO.File]::AppendAllText($Path, $Line + "`n", [System.Text.UTF8Encoding]::new($false))
+
+        if ($ConversationId -match '^CONV-[A-F0-9]{32}$') {
+            $MetaPath = Join-Path (Join-Path (Join-Path (Join-Path $Root "runtime/conversations") $ClientId) $WorkerId.ToLowerInvariant()) ($ConversationId + ".json")
+            try {
+                $Meta = Get-Content -LiteralPath $MetaPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                $Meta.updatedAtUtc = (Get-Date).ToUniversalTime().ToString("o")
+                if ([string]$Meta.title -eq "Nouvelle discussion") {
+                    $NewTitle = ($Request -replace '\s+', ' ').Trim()
+                    if ($NewTitle.Length -gt 68) { $NewTitle = $NewTitle.Substring(0, 67).TrimEnd() + "…" }
+                    if ($NewTitle) { $Meta.title = $NewTitle }
+                }
+                $MetaTmp = $MetaPath + ".tmp-" + [guid]::NewGuid().ToString("N")
+                [System.IO.File]::WriteAllText($MetaTmp, ($Meta | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))
+                Move-Item -LiteralPath $MetaTmp -Destination $MetaPath -Force
+            } catch { }
+        }
 
         # Memoire ILLIMITEE : un fil trop gros est ARCHIVE (jamais supprime ni tronque) et le fil actif repart avec les 60 derniers
         # tours ; l'outil "memory" (Client-Memory.ps1) cherche dans tous les fichiers .jsonl du client, archives comprises.
@@ -82,11 +106,12 @@ function Add-BKConversationTurn {
 
 function Read-BKThreadEntries {
     # Entrees du fil, de la plus ancienne a la plus recente. Si le fil n'existe pas : migration depuis les anciens TASK-*.json.
-    param([string]$Root, [string]$ClientId, [string]$WorkerId, [int]$Tail = 120)
-    $Path = Get-BKThreadPath -Root $Root -ClientId $ClientId -WorkerId $WorkerId
+    param([string]$Root, [string]$ClientId, [string]$WorkerId, [int]$Tail = 120, [string]$ConversationId = "")
+    $Path = Get-BKThreadPath -Root $Root -ClientId $ClientId -WorkerId $WorkerId -ConversationId $ConversationId
     if (-not $Path) { return @() }
 
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        if ($ConversationId -match '^CONV-[A-F0-9]{32}$') { return @() } # un nouveau canal ne reprend jamais l'historique d'un autre fil
         $Dir = Join-Path $Root "runtime/tasks"
         if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return @() }
         $WorkerUpper = $WorkerId.ToString().ToUpperInvariant()
@@ -111,13 +136,20 @@ function Read-BKThreadEntries {
     }
 
     $Out = @()
-    foreach ($Line in @(Get-Content -LiteralPath $Path -Tail $Tail -Encoding UTF8)) {
-        if ([string]::IsNullOrWhiteSpace($Line)) { continue }
-        try { $E = $Line | ConvertFrom-Json } catch { continue }   # ligne abimee : ignoree
-        if ($null -eq $E -or [string]::IsNullOrWhiteSpace([string]$E.request) -or [string]::IsNullOrWhiteSpace([string]$E.answer)) { continue }
-        $Out += $E
+    $BaseName = [System.IO.Path]::GetFileNameWithoutExtension($Path)
+    $ArchivePaths = @(Get-ChildItem -LiteralPath (Split-Path -Parent $Path) -Filter ($BaseName + ".archive-*.jsonl") -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { $_.FullName })
+    $ReadPaths = @($Path) + $ArchivePaths
+    foreach ($ReadPath in $ReadPaths) {
+        $Remaining = $Tail - $Out.Count
+        if ($Remaining -le 0) { break }
+        foreach ($Line in @(Get-Content -LiteralPath $ReadPath -Tail $Remaining -Encoding UTF8)) {
+            if ([string]::IsNullOrWhiteSpace($Line)) { continue }
+            try { $E = $Line | ConvertFrom-Json } catch { continue }   # ligne abimee : ignoree
+            if ($null -eq $E -or [string]::IsNullOrWhiteSpace([string]$E.request) -or [string]::IsNullOrWhiteSpace([string]$E.answer)) { continue }
+            $Out += $E
+        }
     }
-    return $Out
+    return @($Out | Sort-Object { [string]$_.ts })
 }
 
 function Get-BKRecentConversationTurns {
@@ -125,6 +157,7 @@ function Get-BKRecentConversationTurns {
         [Parameter(Mandatory = $true)][string]$Root,
         [Parameter(Mandatory = $true)][string]$ClientId,
         [Parameter(Mandatory = $true)][string]$WorkerId,
+        [string]$ConversationId = "",
         [int]$FullTurns = 2,
         [int]$MidTurns = 6,
         [int]$DigestTurns = 30,
@@ -133,7 +166,8 @@ function Get-BKRecentConversationTurns {
     )
 
     if ($ClientId -eq $Script:BKTrialClientId) { return @() }
-    $Entries = @(Read-BKThreadEntries -Root $Root -ClientId $ClientId -WorkerId $WorkerId)
+    if ([string]::IsNullOrWhiteSpace($ConversationId)) { $ConversationId = [string]$env:BK_CONVERSATION_ID }
+    $Entries = @(Read-BKThreadEntries -Root $Root -ClientId $ClientId -WorkerId $WorkerId -ConversationId $ConversationId)
     if ($Entries.Count -eq 0) { return @() }
 
     $N = $Entries.Count

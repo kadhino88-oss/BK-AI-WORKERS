@@ -1,5 +1,11 @@
 # Chloé délègue à tous les Workers (mode mission) et dirige les projets (mode projet)
 
+## Relais entre Workers directs
+
+Un Worker choisi directement peut coordonner jusqu'à trois spécialistes distincts au cours d'une mission. Le serveur réserve d'abord les crédits pour le Worker principal et ses relais possibles; le nombre proposé est ensuite borné par les crédits effectivement réservés, les coéquipiers inclus dans le forfait et un plafond opérationnel de trois relais. Chaque coéquipier ne peut être appelé qu'une fois et ne peut pas créer de relais imbriqués. Les résultats et les échecs de chaque passation sont rendus au Worker principal, enregistrés dans le fil de discussion et affichés avec le nom du spécialiste et son état. Un échec partiel ne masque pas les autres relais.
+
+Le mode projet reste le workflow d'équipe complet : étapes avec dépendances, exécution parallèle ou en chaîne, espace de travail partagé, rapports de passation, revue et livrables attribués. Les limites de crédits et le forfait restent décidés côté serveur.
+
 Exigence C du propriétaire (2026-10-18) : Chloé, l'orchestratrice, doit pouvoir **déléguer et faire exécuter des tâches par TOUS les agents sans restriction** : pas de plafond accidentel, pas de routage par mots-clés seuls, délégation parallèle et séquentielle à plusieurs Workers avec relais de l'un à l'autre, étapes d'un projet confiées à des Workers différents, Chloé cheffe de projet. Les seules limites sont les **droits du forfait** et les **limites d'usage** du client.
 
 Ce document décrit ce qui est construit et testé (branche `ws/chantier-chloe`). Le contrat d'ensemble reste `docs/AUTONOMY-ENGINE.md` (section 6c) ; les écarts sont listés à la fin.

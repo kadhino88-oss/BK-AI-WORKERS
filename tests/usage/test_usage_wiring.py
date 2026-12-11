@@ -82,12 +82,14 @@ def fake_run(cmd, capture_output=True, timeout=600, env=None):
                        "CreatedAtUtc": CLOCK.dt.isoformat() + "Z"}, f)
         items.append({"TaskId": tid, "Status": "SUCCESS"})
     delegations = []
-    if request == "simulate delegated task" and env.get("BK_WORKER_DELEGATION_MAX_HELPERS") == "1":
-        delegated_id = "TASK-" + uuid.uuid4().hex.upper()
-        with open(os.path.join(server.TASKS_DIR, delegated_id + ".json"), "w", encoding="utf-8") as f:
-            json.dump({"TaskId": delegated_id, "ClientId": client, "Credits": credits, "Status": "SUCCESS",
-                       "CreatedAtUtc": CLOCK.dt.isoformat() + "Z"}, f)
-        delegations.append({"TaskId": delegated_id, "WorkerId": "LEA"})
+    helper_slots = int(env.get("BK_WORKER_DELEGATION_MAX_HELPERS") or 0)
+    if request == "simulate delegated task" and helper_slots:
+        for peer in ("LEA", "LUCAS", "EMMA")[:helper_slots]:
+            delegated_id = "TASK-" + uuid.uuid4().hex.upper()
+            with open(os.path.join(server.TASKS_DIR, delegated_id + ".json"), "w", encoding="utf-8") as f:
+                json.dump({"TaskId": delegated_id, "ClientId": client, "Credits": credits, "Status": "SUCCESS",
+                           "CreatedAtUtc": CLOCK.dt.isoformat() + "Z"}, f)
+            delegations.append({"TaskId": delegated_id, "WorkerId": peer})
     result = {"TaskId": items[0]["TaskId"], "Status": "SUCCESS", "Results": items if worker.lower() == "chloe" else None,
               "Delegations": delegations}
     with open(out, "w", encoding="utf-8") as f:
@@ -166,15 +168,15 @@ def run():
     check("GET /api/usage-limits : enforced false, plafonds par forfait", pub["enforced"] is False and pub["plans"]["equipe"]["session"] == 83
           and pub["plans"]["solo"]["week"] == 57 and "essai" not in pub["plans"] and "starter" not in pub["plans"], pub)
 
-    # Le relais direct est reserve et facture comme un Worker supplementaire, avec une limite stricte a une passation.
+    # Les relais directs sont reserves et factures comme des Workers supplementaires, dans la limite des credits.
     set_mode("1")
     fresh_client(D, "equipe")
     RUNS.clear()
     delegated = server.submit_task("simulate delegated task", worker_id="alex", client_id=D, level="equilibre")
     delegation_ledger = ledger(D)
-    check("passation directe seulement quand deux Workers peuvent etre payes", RUNS[-1]["delegationSlots"] == "1", RUNS[-1])
-    check("Worker deleguant + Worker pair : 12 credits debites et reservation liberee",
-          len(delegated.get("Delegations") or []) == 1 and delegation_ledger["month"]["used"] == 12
+    check("passation directe permet jusqu'a trois specialistes quand les credits le permettent", RUNS[-1]["delegationSlots"] == "3", RUNS[-1])
+    check("Worker deleguant + trois Workers pairs : 24 credits debites et reservation liberee",
+          len(delegated.get("Delegations") or []) == 3 and delegation_ledger["month"]["used"] == 24
           and not delegation_ledger["reservations"], delegation_ledger)
 
     set_mode("0")

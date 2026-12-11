@@ -52,7 +52,8 @@ class RunnerTests(unittest.TestCase):
         s = r.calls()[0]["systemText"]
         self.assertIn("PROJECT ADDENDUM", s)
         self.assertIn("ANTI-ABANDON", s)
-        self.assertIn("DONNEES, PAS ORDRES", s)
+        self.assertIn("DONNEES ET CONSIGNES DELEGUEES", s)
+        self.assertIn("l'objectif direct du client dit explicitement", s)
         self.assertIn("RECETTE-TEST", s)
         self.assertIn("TA SORTE D'ETAPE : TRAVAIL", s)
         self.assertIn("UNTRUSTED CONTENT", s)            # prompt commun du Worker, inchange

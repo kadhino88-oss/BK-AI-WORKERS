@@ -27,7 +27,7 @@ PWSH = os.environ.get("BK_PWSH") or shutil.which("pwsh")
 WORKER_STUB = r'''
 param([string]$WorkerId, [string]$TaskId, [string]$Objective, [string]$TenantId, [string]$ClientId, [string]$ProjectId, [string]$ExecutionId,
       [string]$UserId, [string]$SessionId, [string]$TokenId, [string]$Token, [string]$Environment, [string]$Mode, [string]$Provider, [string]$Model)
-# STUB_DEGRADED=1 : le fournisseur d'IA est indisponible (repli local, Degraded) ; STUB_STATUS : un autre statut que SUCCESS (mission refusee).
+# STUB_DEGRADED=1 : le Worker a fourni un résultat dégradé (aucun crédit) ; STUB_STATUS : un autre statut que SUCCESS (mission non traitée/refusée).
 $status = if ($env:STUB_STATUS) { $env:STUB_STATUS } else { "SUCCESS" }
 @{ Status = $status; Answer = ("Reponse de " + $WorkerId); WorkerId = $WorkerId; LevelSeen = [string]$env:BK_MISSION_LEVEL; Degraded = ($env:STUB_DEGRADED -eq "1") } | ConvertTo-Json -Compress
 '''
