@@ -6,15 +6,20 @@
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export BK_ROOT="$ROOT"
+export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 failed=()
 for dir in $(cd "$ROOT" && git ls-files 'tests/*/test_*.py' | sed -E 's#/[^/]*$##' | sort -u | grep -v '^tests/hire-ui$'); do
   name="$(basename "$dir")"
   suite_timeout=300
-  # The project engine exercises real subprocess lifecycles and takes longer
-  # than five minutes as one unittest suite. The GitHub job itself is capped at
-  # 30 minutes; let this suite complete within that overall budget.
-  if [[ "$name" == "projects" ]]; then suite_timeout=1200; fi
-  if (cd "$ROOT/$dir" && timeout "$suite_timeout" python3 -m unittest discover -s . -p 'test_*.py' >"/tmp/bk-suite-$name.log" 2>&1); then
+  # These suites run multiple PowerShell subprocesses. Keep the suite deadline
+  # longer than the per-case deadline so unittest can report the exact slow or
+  # failing test instead of being killed mid-case. The job itself is capped at
+  # 30 minutes.
+  case "$name" in
+    projects) suite_timeout=1200 ;;
+    adapter-review|chloe-delegation|client-memory) suite_timeout=600 ;;
+  esac
+  if (cd "$ROOT/$dir" && timeout "$suite_timeout" python3 -m unittest discover -s . -p 'test_*.py' -v >"/tmp/bk-suite-$name.log" 2>&1); then
     echo "OK    $name"
   else
     echo "ECHEC $name  (voir /tmp/bk-suite-$name.log)"
