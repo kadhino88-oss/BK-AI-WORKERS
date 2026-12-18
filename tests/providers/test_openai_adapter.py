@@ -9,6 +9,8 @@ import json
 import os
 import sys
 import unittest
+from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fake_openai  # noqa: E402
@@ -16,6 +18,7 @@ import harness  # noqa: E402
 from harness import CLIENT, PWSH, TASK, Run, adapter_splat  # noqa: E402
 
 SCRIPT = "core/ai/adapters/OPENAI-COMPAT-ADAPTER.ps1"
+SWISS_MODEL = "mistralai/Mistral-Small-4-119B-2603"
 ANTHROPIC_RESULT_KEYS = {"status", "provider", "model", "mode", "api_call", "client_id", "project_id", "worker", "task_id", "answer", "recommendations",
                          "files", "usage", "cost_capped", "next_action", "security_status", "financial_actions", "external_actions", "generated_at"}
 
@@ -59,6 +62,57 @@ class AdapterBase(unittest.TestCase):
         r = Run(SCRIPT, splat=splat, env=env, **kw)
         self.addCleanup(r.cleanup)
         return r
+
+
+    def run_swiss_adapter(self, srv, *, env=None, opening_balance=0, verified=True,
+                          model=SWISS_MODEL, ledger=True, **kw):
+        # Fixture strictly limited to the local fake provider and a temporary ledger.
+        url = urlsplit(srv.url)
+        self.assertEqual((url.scheme, url.hostname), ("http", "127.0.0.1"))
+
+        def seed(root):
+            if ledger:
+                month = datetime.now(timezone.utc).strftime("%Y-%m")
+                path = os.path.join(root, "runtime", "engine", "swiss-reservations.json")
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump({month: opening_balance}, f)
+
+        test_env = dict(env or {})
+        test_env.update(BK_SECRET_SWISS="tok-swiss-1234567890",
+                        BK_SWISS_COST_BOUND_VERIFIED="true" if verified else "false",
+                        BK_ENGINE_MAX_TOKENS="4096")
+        return self.run_adapter(srv, engine="swiss", env=test_env, model=model,
+                                root_setup=seed, **kw)
+
+
+class SwissBudgetGuardTests(AdapterBase):
+    def test_unverified_model_or_ledger_denies_before_http(self):
+        cases = (
+            {"verified": False},
+            {"model": "fake-model:latest"},
+            {"ledger": False},
+            {"opening_balance": 5},
+        )
+        for options in cases:
+            with self.subTest(options=options):
+                srv = self.serve([{"content": "must not be requested"}])
+                r = self.run_swiss_adapter(srv, **options)
+                self.assertEqual(r.exit, 1, r.stdout)
+                self.assertEqual(r.result["error_class"], "budget")
+                self.assertEqual(srv.chat_requests(), [], "refusal must precede any paid request")
+                ledger = r.read_json("runtime", "engine", "swiss-reservations.json")
+                if options.get("ledger") is False:
+                    self.assertIsNone(ledger, "a missing ledger must not be created implicitly")
+                else:
+                    self.assertEqual(sum(ledger.values()), options.get("opening_balance", 0))
+
+    def test_verified_request_reserves_conservative_cost(self):
+        srv = self.serve([{"content": "ok"}])
+        r = self.run_swiss_adapter(srv, opening_balance=4)
+        self.assertEqual(r.exit, 0, r.stdout)
+        self.assertEqual(len(srv.chat_requests()), 1)
+        ledger = r.read_json("runtime", "engine", "swiss-reservations.json")
+        self.assertAlmostEqual(sum(ledger.values()), 4 + 0.20 + 4096 * 0.75 / 1000000)
 
 
 class ContractTests(AdapterBase):
@@ -344,7 +398,7 @@ class ToolLoopTests(AdapterBase):
         self.assertEqual(r.exit, 0, r.proc.stderr)
         small = local.chat_requests()[0]["messages"][0]["content"]
         big_srv = self.serve([{"content": "ok"}])
-        r2 = self.run_adapter(big_srv, engine="swiss", env={"BK_SECRET_SWISS": "tok-swiss-1234567890"})
+        r2 = self.run_swiss_adapter(big_srv)
         self.assertEqual(r2.exit, 0, r2.proc.stderr)
         large = big_srv.chat_requests()[0]["messages"][0]["content"]
         self.assertIn("guide metier raccourci", small)
@@ -366,7 +420,7 @@ class ToolLoopTests(AdapterBase):
         self.assertEqual(r.exit, 0, r.proc.stderr)
         self.assertIn("MAIN RULE", srv.chat_requests()[0]["messages"][0]["content"])
         srv2 = self.serve([{"content": "ok"}])
-        r2 = self.run_adapter(srv2, engine="swiss", env={"BK_SECRET_SWISS": "tok-swiss-1234567890", "BK_ENGINE_COMPACT_PROMPT": "1"})
+        r2 = self.run_swiss_adapter(srv2, env={"BK_ENGINE_COMPACT_PROMPT": "1"})
         self.assertEqual(r2.exit, 0, r2.proc.stderr)
         self.assertNotIn("MAIN RULE", srv2.chat_requests()[0]["messages"][0]["content"])
 
@@ -666,11 +720,12 @@ class ErrorTests(AdapterBase):
 
     def test_a_slow_server_ends_in_a_timeout_error(self):
         srv = self.serve([{"sleep": 40, "content": "trop tard"}])
-        splat = adapter_splat(srv.url, engine="swiss", TimeoutSec=20, SecretName="swiss")
-        r = Run(SCRIPT, splat=splat, env={"BK_SECRET_SWISS": "tok-swiss-1234567890"})
-        self.addCleanup(r.cleanup)
+        r = self.run_swiss_adapter(srv, extra={"TimeoutSec": 20, "SecretName": "swiss"})
         self.assertEqual(r.exit, 1)
         self.assertEqual(r.result["error_class"], "timeout")
+        ledger = r.read_json("runtime", "engine", "swiss-reservations.json")
+        self.assertAlmostEqual(sum(ledger.values()), 0.20 + 4096 * 0.75 / 1000000,
+                               msg="ambiguous network outcomes must retain their reservation")
 
 
 class EndpointPolicyTests(AdapterBase):
