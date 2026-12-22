@@ -28,7 +28,7 @@ OK = {"app": True, "data": True, "ai": True}
 class RecorderTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="bkstatus-")
-        self.rec = sm.StatusRecorder(self.tmp)
+        self.rec = sm.StatusRecorder(self.tmp, clock=lambda: T0)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -102,7 +102,7 @@ class RecorderTests(unittest.TestCase):
 
     def test_persistence_survives_restart_and_keeps_measured_since(self):
         self.feed(T0, 10)
-        again = sm.StatusRecorder(self.tmp)
+        again = sm.StatusRecorder(self.tmp, clock=lambda: T0 + 10 * 60)
         snap = again.snapshot(T0 + 10 * 60)
         self.assertEqual(snap["sinceTs"], T0 + 5)
         self.assertEqual(snap["expectedMinutes"], 10)
@@ -134,11 +134,31 @@ class RecorderTests(unittest.TestCase):
         self.assertLessEqual(len(snap["days"]), sm.RETENTION_DAYS)
         self.assertTrue(all(d["date"] >= sm.day_key(T0 - 89 * 86400) for d in snap["days"]))
 
+    def test_restart_rotation_at_90_day_boundary(self):
+        self.feed(T0, 10)
+        day_file = os.path.join(self.tmp, "days", sm.day_key(T0) + ".json")
+        self.assertTrue(os.path.isfile(day_file))
+
+        # The first day is still retained on day 90 (89 days after T0).
+        within = T0 + (sm.RETENTION_DAYS - 1) * 86400
+        again = sm.StatusRecorder(self.tmp, clock=lambda: within)
+        self.assertTrue(os.path.isfile(day_file))
+        self.assertEqual(again.snapshot(within)["availableMinutes"], 10)
+
+        # On day 91 the oldest aggregate is removed, but measurement provenance remains.
+        beyond = T0 + sm.RETENTION_DAYS * 86400
+        again = sm.StatusRecorder(self.tmp, clock=lambda: beyond)
+        self.assertFalse(os.path.isfile(day_file))
+        snapshot = again.snapshot(beyond)
+        self.assertEqual(snapshot["sinceTs"], T0 + 5)
+        self.assertEqual(snapshot["availableMinutes"], 0)
+
     def test_corrupt_day_file_is_ignored_never_reconstructed(self):
         self.feed(T0, 10)
         key = sm.day_key(T0)
         write(os.path.join(self.tmp, "days", key + ".json"), '{"minutes": "UUU')
-        again = sm.StatusRecorder(self.tmp)
+        again = sm.StatusRecorder(self.tmp, clock=lambda: T0 + 600)
+        self.assertTrue(os.path.isfile(os.path.join(self.tmp, "days", key + ".json")))
         snap = again.snapshot(T0 + 600)
         self.assertEqual(snap["availableMinutes"], 0)              # rien n'est reinvente a partir d'un fichier casse
         self.assertEqual(snap["expectedMinutes"], 10)
