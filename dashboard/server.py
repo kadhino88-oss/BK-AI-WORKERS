@@ -6296,6 +6296,11 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 self._send_json({"error": "INVALID_REQUEST_ID"}, 400)
                 return
+            # A browser may switch accounts between /api/account/me and this POST.
+            # Reject the stale identity before admission or receipt lookup; legacy clients omit the field.
+            if "expectedClientId" in body and body["expectedClientId"] != client_id:
+                self._send_json({"error": "MISSION_ACCOUNT_CHANGED", "detail": "Rouvrez le compte et la conversation d’origine pour retrouver cette mission."}, 409)
+                return
             objective = body.get("objective")
             objective = objective.strip() if isinstance(objective, str) else ""
             if not objective:
@@ -6439,6 +6444,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not isinstance(body, dict):
                 self._send_json({"error": "INVALID_REQUEST_ID"}, 400)
+                return
+            # A browser may switch accounts between /api/account/me and this POST.
+            # Reject the stale identity before admission or receipt lookup; legacy clients omit the field.
+            if "expectedClientId" in body and body["expectedClientId"] != client_id:
+                self._send_json({"error": "MISSION_ACCOUNT_CHANGED", "detail": "Rouvrez le compte et la conversation d’origine pour retrouver cette mission."}, 409)
                 return
             objective = body.get("objective")
             objective = objective.strip() if isinstance(objective, str) else ""

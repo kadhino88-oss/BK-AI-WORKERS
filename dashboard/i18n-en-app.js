@@ -2,6 +2,11 @@
    tableaux de bord). Les textes avec valeurs inserees passent par BK_EN_FRAG
    (fragments remplaces a l'interieur de la phrase). */
 Object.assign(window.BK_EN, {
+  "Verrou de reçu indisponible dans ce navigateur. Aucun envoi effectué.": "The receipt lock is unavailable in this browser. Nothing was submitted.",
+  "Ce reçu terminé est ancien. Consultez l’activité ou lancez explicitement une nouvelle mission.": "This completed receipt is old. Check activity or explicitly start a new mission.",
+  "Lancer une nouvelle mission identique (nouveau débit possible)": "Start a new identical mission (may incur a new charge)",
+  "Vérifiez le résultat de la mission avant de lancer une nouvelle mission.": "Check the mission result before starting a new mission.",
+  "Rouvrez le compte et la conversation d’origine pour retrouver cette mission.": "Reopen the original account and conversation to recover this mission.",
   "Impossible de conserver le reçu. Aucun envoi effectué.": "The mission receipt could not be saved. Nothing was submitted.",
   "Impossible de sécuriser le reçu de mission. Aucun envoi effectué.": "The mission receipt could not be secured. Nothing was submitted.",
   "Reçu de mission inaccessible. Aucun envoi effectué.": "The mission receipt is inaccessible. Nothing was submitted.",

@@ -115,6 +115,17 @@ class Tests(unittest.TestCase):
   self.assertEqual(self.req(body=p)[0],503);self.assertEqual(self.fake_debits,0)
   path.unlink()
   code,r=self.req(body=p);self.assertEqual(code,202);self.wait_calls(1);self.assertFalse(path.exists())
+ def test_account_changed_after_browser_identity_lookup_is_rejected(self):
+  for path in (PATH,'/api/chloe/task/async'):
+   p=self.data(expectedClientId=A)
+   self.assertEqual(self.req(path,p,client=B)[0],409)
+   self.assertEqual(self.req(path,p|{'expectedClientId':None},client=A)[0],409)
+   self.assertEqual(self.fake_debits,0)
+  p=self.data(expectedClientId=A)
+  code,r=self.req(PATH,p,client=A);self.assertEqual(code,202);self.wait_calls(1)
+  self.assertEqual(self.req(PATH,p,client=B)[0],409)
+  self.assertEqual(self.req(PATH,p,client=A)[1]['jobId'],r['jobId'])
+  self.assertEqual(self.fake_debits,1)
  def test_chloe_mode_fingerprint(self):
   p=self.data(mode='mission');code,a=self.req('/api/chloe/task/async',p);self.assertEqual(code,202)
   self.assertEqual(self.req('/api/chloe/task/async',p|{'mode':'other'})[0],409)
