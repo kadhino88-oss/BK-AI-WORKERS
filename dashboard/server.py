@@ -906,7 +906,83 @@ def submit_task_limited(objective, **kw):
         _async_release(cid)
 
 
-def submit_task_async(objective, worker_id="", client_id="", plan_only=False, level=None, chloe_mode=None, conversation_id=""):
+# A retry of one browser submission must not launch (and potentially charge) a second job.
+# One server process owns the queue. The request fingerprint and deterministic job id are
+# stored atomically in the existing job record, so a restart retains the receipt.
+_ASYNC_RECEIPT_LOCK = threading.RLock()
+_ASYNC_REQUEST_ID_RE = re.compile(r"^[a-f0-9]{32}$")
+
+def _async_request_identity(request_id, objective, worker_id, client_id, plan_only, level, chloe_mode, conversation_id):
+    if request_id is None or request_id == "":
+        return None, None
+    if not isinstance(request_id, str) or not _ASYNC_REQUEST_ID_RE.fullmatch(request_id):
+        raise ValueError("INVALID_REQUEST_ID")
+    # Client scoping: same random key in different workspaces yields different receipts.
+    job_id = "JOB-" + hashlib.sha256(("bk-async-v1:" + client_id + ":" + request_id).encode("utf-8")).hexdigest()[:32].upper()
+    payload = [objective, worker_id or "chloe", bool(plan_only), level, chloe_mode, conversation_id]
+    fingerprint = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+    return job_id, fingerprint
+
+def async_request_receipt(objective, worker_id="", client_id="", plan_only=False, level=None, chloe_mode=None, conversation_id="", request_id="", check_claim=True):
+    """Look up only this client's exact prior submission, before quota/entitlement checks for NEW jobs."""
+    try:
+        job_id, fingerprint = _async_request_identity(request_id, objective, worker_id, client_id, plan_only, level, chloe_mode, conversation_id)
+    except (TypeError, ValueError):
+        return {"error": "INVALID_REQUEST_ID", "detail": "Identifiant de demande invalide."}
+    if not job_id:
+        return None
+    with _ASYNC_RECEIPT_LOCK:
+        job = read_async_job(job_id)
+        if job is None:
+            # A damaged existing receipt must fail closed: never start a second billable job.
+            if os.path.exists(_async_job_path(job_id)):
+                return {"error": "ASYNC_RECEIPT_UNAVAILABLE", "detail": "Le reçu de cette mission n'est pas lisible. Vérifiez l'activité avant toute nouvelle mission."}
+            if check_claim and os.path.exists(_async_job_path(job_id) + ".claim"):
+                return {"error": "ASYNC_RECEIPT_PENDING", "detail": "L'admission de cette mission est en cours ou interrompue. Réessayez la même demande."}
+            return None
+        if job.get("clientId") != client_id or job.get("requestFingerprint") != fingerprint or job.get("requestId") != request_id:
+            return {"error": "IDEMPOTENCY_CONFLICT", "detail": "Cette demande a déjà un reçu différent. Ne relancez pas avant de vérifier l'activité."}
+        out = {"jobId": job_id, "status": job.get("status"), "requestId": request_id, "replayed": True}
+        if job.get("status") == "QUEUED":
+            out["queuePosition"] = job.get("queuePosition", 0)
+        return out
+
+def async_receipt_http_status(res):
+    return {"INVALID_REQUEST_ID": 400, "IDEMPOTENCY_CONFLICT": 409, "ASYNC_RECEIPT_UNAVAILABLE": 503, "ASYNC_RECEIPT_PENDING": 503}.get(res.get("error"), 429 if res.get("error") else 202)
+
+def submit_task_async(objective, worker_id="", client_id="", plan_only=False, level=None, chloe_mode=None, conversation_id="", request_id=""):
+    """Idempotent admission for clients sending request_id; old clients remain compatible."""
+    with _ASYNC_RECEIPT_LOCK:
+        existing = async_request_receipt(objective, worker_id, client_id, plan_only, level, chloe_mode, conversation_id, request_id)
+        if existing is not None:
+            return existing
+        job_id, fingerprint = _async_request_identity(request_id, objective, worker_id, client_id, plan_only, level, chloe_mode, conversation_id)
+        if not job_id:
+            return _submit_task_async_new(objective, worker_id, client_id, plan_only, level, chloe_mode, conversation_id)
+        # O_EXCL covers a concurrent process sharing the same job volume, not just threads.
+        # A crash before persistence leaves an empty claim: fail closed, never assume no debit.
+        claim = _async_job_path(job_id) + ".claim"
+        try:
+            os.makedirs(ASYNC_JOBS_DIR, exist_ok=True)
+            fd = os.open(claim, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.close(fd)
+        except FileExistsError:
+            return async_request_receipt(objective, worker_id, client_id, plan_only, level, chloe_mode, conversation_id, request_id) or {"error": "ASYNC_RECEIPT_PENDING"}
+        except OSError:
+            return {"error": "ASYNC_RECEIPT_UNAVAILABLE", "detail": "Impossible de réserver le reçu sans risque de doublon."}
+        try:
+            existing = async_request_receipt(objective, worker_id, client_id, plan_only, level, chloe_mode, conversation_id, request_id, check_claim=False)
+            if existing is not None:
+                return existing
+            return _submit_task_async_new(objective, worker_id, client_id, plan_only, level, chloe_mode, conversation_id,
+                                          job_id=job_id, request_id=request_id, fingerprint=fingerprint)
+        finally:
+            try:
+                os.unlink(claim)
+            except OSError:
+                pass
+
+def _submit_task_async_new(objective, worker_id="", client_id="", plan_only=False, level=None, chloe_mode=None, conversation_id="", job_id=None, request_id="", fingerprint=None):
     """Lance une mission en arriere-plan, renvoie un jobId a interroger.
     Le job (runtime/async-jobs/<jobId>.json) passe de RUNNING a DONE/ERROR.
     IMPORTANT : le job n'est PAS un TASK-*.json -> aucun double comptage de
@@ -915,7 +991,7 @@ def submit_task_async(objective, worker_id="", client_id="", plan_only=False, le
     submit_task garde EXACTEMENT sa signature synchrone
     (worker_hint_text, worker_id, plan_only, client_id) : on se contente de
     la lancer dans un thread demon pour debloquer la connexion HTTP."""
-    job_id = "JOB-" + secrets.token_hex(16).upper()
+    job_id = job_id or ("JOB-" + secrets.token_hex(16).upper())
     state, info = _async_acquire_or_queue(client_id, job_id)
     if state == "FULL":
         return {"error": "TOO_MANY_RUNNING_MISSIONS", "detail": info}
@@ -923,6 +999,8 @@ def submit_task_async(objective, worker_id="", client_id="", plan_only=False, le
     base = {"jobId": job_id, "status": "RUNNING" if state == "RUN" else "QUEUED", "clientId": client_id,
             "worker": worker_id or "chloe", "objective": objective,
             "planOnly": bool(plan_only), "createdAtUtc": now}
+    if request_id:
+        base.update(requestId=request_id, requestFingerprint=fingerprint)
     try:
         _write_async_job(base)
     except Exception as exc:  # noqa: BLE001 - une panne disque ne doit pas reserver une place de mission pour toujours
@@ -1002,6 +1080,8 @@ def submit_task_async(objective, worker_id="", client_id="", plan_only=False, le
         print("[async] job start failed: " + type(exc).__name__, flush=True)
         return {"error": "ASYNC_START_FAILED", "detail": record["error"], "jobId": job_id, "status": "ERROR"}
     out = {"jobId": job_id, "status": base["status"]}
+    if request_id:
+        out["requestId"] = request_id
     if state == "QUEUED":
         out["queuePosition"] = info
     return out
@@ -6210,29 +6290,40 @@ class Handler(BaseHTTPRequestHandler):
             if not client_id:
                 self._send_account_required()
                 return
-            if self._worker_not_included(client_id, "chloe"):
+            body = self._read_json_limited(16384, strict=True)
+            if body is None:
                 return
-            length = int(self.headers.get("Content-Length", 0))
-            raw = self.rfile.read(length) if length else b"{}"
-            try:
-                body = json.loads(raw.decode("utf-8"))
-            except Exception:
-                body = {}
-            block = subscription_blocks_mission(client_id, body.get("level"))
-            if block:
-                self._send_json(subscription_required_payload(client_id, block), 402)
+            if not isinstance(body, dict):
+                self._send_json({"error": "INVALID_REQUEST_ID"}, 400)
                 return
-            objective = (body.get("objective") or "").strip()
+            # A browser may switch accounts between /api/account/me and this POST.
+            # Reject the stale identity before admission or receipt lookup; legacy clients omit the field.
+            if "expectedClientId" in body and body["expectedClientId"] != client_id:
+                self._send_json({"error": "MISSION_ACCOUNT_CHANGED", "detail": "Rouvrez le compte et la conversation d’origine pour retrouver cette mission."}, 409)
+                return
+            objective = body.get("objective")
+            objective = objective.strip() if isinstance(objective, str) else ""
             if not objective:
                 self._send_json({"error": "OBJECTIVE_REQUIRED"}, 400)
                 return
             conversation_id = str(body.get("conversationId") or "")
+            request_id = body.get("requestId")
+            receipt = async_request_receipt(objective, worker_id="chloe", client_id=client_id, level=body.get("level"), chloe_mode=_chloe_mode_of(body), conversation_id=conversation_id, request_id=request_id)
+            if receipt is not None:
+                self._send_json(receipt, async_receipt_http_status(receipt))
+                return
+            if self._worker_not_included(client_id, "chloe"):
+                return
+            block = subscription_blocks_mission(client_id, body.get("level"))
+            if block:
+                self._send_json(subscription_required_payload(client_id, block), 402)
+                return
             if conversation_id and not conversation_store.conversation_exists(ROOT, client_id, "chloe", conversation_id):
                 self._send_json({"error": "CONVERSATION_NOT_FOUND"}, 404)
                 return
             res = submit_task_async(objective, worker_id="chloe", client_id=client_id, level=body.get("level"),
-                                    chloe_mode=_chloe_mode_of(body), conversation_id=conversation_id)
-            self._send_json(res, 429 if res.get("error") else 202)
+                                    chloe_mode=_chloe_mode_of(body), conversation_id=conversation_id, request_id=request_id)
+            self._send_json(res, async_receipt_http_status(res))
         elif path == "/api/chloe/triage":
             # Aiguillage « mission ou projet ? » (BK_PROJECTS=1 seulement, comme les routes du moteur de projets) : Chloe lit la demande, dit si c'est une
             # reponse rapide ou un travail a plusieurs etapes et plusieurs Workers, lesquels, et ce qui n'est pas dans le forfait. Aucun credit, aucun Worker.
@@ -6348,28 +6439,39 @@ class Handler(BaseHTTPRequestHandler):
             if not client_id:
                 self._send_account_required()
                 return
-            if self._worker_not_included(client_id, wid):
+            body = self._read_json_limited(16384, strict=True)
+            if body is None:
                 return
-            length = int(self.headers.get("Content-Length", 0))
-            raw = self.rfile.read(length) if length else b"{}"
-            try:
-                body = json.loads(raw.decode("utf-8"))
-            except Exception:
-                body = {}
-            block = subscription_blocks_mission(client_id, body.get("level"))
-            if block:
-                self._send_json(subscription_required_payload(client_id, block), 402)
+            if not isinstance(body, dict):
+                self._send_json({"error": "INVALID_REQUEST_ID"}, 400)
                 return
-            objective = (body.get("objective") or "").strip()
+            # A browser may switch accounts between /api/account/me and this POST.
+            # Reject the stale identity before admission or receipt lookup; legacy clients omit the field.
+            if "expectedClientId" in body and body["expectedClientId"] != client_id:
+                self._send_json({"error": "MISSION_ACCOUNT_CHANGED", "detail": "Rouvrez le compte et la conversation d’origine pour retrouver cette mission."}, 409)
+                return
+            objective = body.get("objective")
+            objective = objective.strip() if isinstance(objective, str) else ""
             if not objective:
                 self._send_json({"error": "OBJECTIVE_REQUIRED"}, 400)
                 return
             conversation_id = str(body.get("conversationId") or "")
+            request_id = body.get("requestId")
+            receipt = async_request_receipt(objective, worker_id=wid, client_id=client_id, level=body.get("level"), conversation_id=conversation_id, request_id=request_id)
+            if receipt is not None:
+                self._send_json(receipt, async_receipt_http_status(receipt))
+                return
+            if self._worker_not_included(client_id, wid):
+                return
+            block = subscription_blocks_mission(client_id, body.get("level"))
+            if block:
+                self._send_json(subscription_required_payload(client_id, block), 402)
+                return
             if conversation_id and not conversation_store.conversation_exists(ROOT, client_id, wid, conversation_id):
                 self._send_json({"error": "CONVERSATION_NOT_FOUND"}, 404)
                 return
-            res = submit_task_async(objective, worker_id=wid, client_id=client_id, level=body.get("level"), conversation_id=conversation_id)
-            self._send_json(res, 429 if res.get("error") else 202)
+            res = submit_task_async(objective, worker_id=wid, client_id=client_id, level=body.get("level"), conversation_id=conversation_id, request_id=request_id)
+            self._send_json(res, async_receipt_http_status(res))
         elif path == "/api/connector-action/confirm":
             client_id = self._resolve_client_id()
             if not client_id:
