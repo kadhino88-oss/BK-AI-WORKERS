@@ -4088,12 +4088,13 @@ async function runTask(objective, extra) {
     if (!currentConversationId || currentConversationWorkerId !== String(missionWorkerId).toLowerCase()) {
       await loadConversationList(missionWorkerId);
     }
-    const missionExtra = Object.assign({}, extra || {}, currentConversationId ? { conversationId: currentConversationId } : {});
+    const missionExtra = Object.assign({level:currentMissionLevel()}, extra || {}, currentConversationId ? { conversationId: currentConversationId } : {});
     const outcome = await submitMissionAndWait(missionWorkerId, objective, (job) => updateMissionProgress(responseEl, job), missionExtra);
 
     if (outcome.accountRequired) {
       turn.remove();
-      requireAccount(() => runTask(objective));
+      accountAuthenticated = false;
+      requireAccount(() => { if (currentWorkerId === missionWorkerId && (currentConversationId || "") === (missionExtra.conversationId || "")) runTask(objective, missionExtra); else showToast("Rouvrez la même conversation pour retrouver cette mission.", false); });
       return;
     }
     if (outcome.timedOut) {
@@ -4101,7 +4102,13 @@ async function runTask(objective, extra) {
       // de boucler indefiniment. La mission continue cote serveur.
       responseEl.className = "chat-msg chat-msg-worker needs-chloe";
       responseEl.innerHTML = `<div class="status-line">Toujours en cours</div>
-        <p>La mission prend plus de temps que prévu. Elle continue en arrière-plan — réessayez dans un instant.</p>`;
+        <p>La mission peut continuer en arrière-plan. Reprenez cette même demande pour retrouver son reçu, sans créer une seconde mission.</p><button type="button" class="btn btn-ghost mission-recover">Retrouver la mission</button>`;
+      responseEl.querySelector(".mission-recover").addEventListener("click", () => {
+        if (currentWorkerId !== missionWorkerId || (missionExtra.conversationId || "") !== (currentConversationId || "")) {
+          showToast("Rouvrez la même conversation pour retrouver cette mission.", false); return;
+        }
+        turn.remove(); runTask(objective, missionExtra);
+      });
       turn.scrollIntoView({ behavior: "smooth", block: "end" });
       return;
     }
@@ -4118,7 +4125,8 @@ async function runTask(objective, extra) {
       // plutot que d'afficher une erreur brute. Retire ce tour en
       // attente, il sera rejoue une fois reconnecte.
       turn.remove();
-      requireAccount(() => runTask(objective));
+      accountAuthenticated = false;
+      requireAccount(() => { if (currentWorkerId === missionWorkerId && (currentConversationId || "") === (missionExtra.conversationId || "")) runTask(objective, missionExtra); else showToast("Rouvrez la même conversation pour retrouver cette mission.", false); });
       return;
     }
     if (isQuotaRefusal(result)) {
@@ -4239,9 +4247,10 @@ async function openChloeFab() {
   }
 }
 
-async function runChloeFabTask(objective) {
+async function runChloeFabTask(objective, missionExtra) {
+  missionExtra = missionExtra || {level: currentMissionLevel()};
   if (!accountAuthenticated) {
-    requireAccount(() => runChloeFabTask(objective));
+    requireAccount(() => runChloeFabTask(objective, missionExtra));
     return;
   }
 
@@ -4262,22 +4271,25 @@ async function runChloeFabTask(objective) {
   try {
     // Mission en arriere-plan comme sur la fiche (file d'attente quand le serveur est occupe, avancement Worker par Worker) : une mission a plusieurs Workers
     // peut durer plusieurs minutes, trop pour une requete HTTP qui reste ouverte.
-    const outcome = await submitMissionAndWait("chloe", objective, (job) => updateMissionProgress(responseEl, job));
+    const outcome = await submitMissionAndWait("chloe", objective, (job) => updateMissionProgress(responseEl, job), missionExtra);
     if (outcome.accountRequired) {
       turn.remove();
-      requireAccount(() => runChloeFabTask(objective));
+      accountAuthenticated = false;
+      requireAccount(() => runChloeFabTask(objective, missionExtra));
       return;
     }
     if (outcome.timedOut) {
       responseEl.className = "chat-msg chat-msg-worker needs-chloe";
-      responseEl.innerHTML = `<div class="status-line">Toujours en cours</div><p>La mission prend plus de temps que prévu. Elle continue en arrière-plan — réessayez dans un instant.</p>`;
+      responseEl.innerHTML = `<div class="status-line">Toujours en cours</div><p>La mission peut continuer en arrière-plan. Reprenez cette même demande pour retrouver son reçu, sans créer une seconde mission.</p><button type="button" class="btn btn-ghost mission-recover">Retrouver la mission</button>`;
+      responseEl.querySelector(".mission-recover").addEventListener("click", () => { turn.remove(); runChloeFabTask(objective, missionExtra); });
       return;
     }
     const result = outcome.result;
 
     if (result.error === "ACCOUNT_REQUIRED") {
       turn.remove();
-      requireAccount(() => runChloeFabTask(objective));
+      accountAuthenticated = false;
+      requireAccount(() => runChloeFabTask(objective, missionExtra));
       return;
     }
     if (isQuotaRefusal(result)) {
@@ -5274,7 +5286,7 @@ async function iwRunTrial() {
     return;
   }
   if (outcome.timedOut) {
-    box.innerHTML = '<div class="iw-alert iw-alert-info">L\'essai prend plus de temps que prévu. Il continue en arrière-plan : son résultat apparaîtra dans l\'activité récente de la fiche du Worker.</div>';
+    box.innerHTML = '<div class="iw-alert iw-alert-info">L\'essai peut continuer en arrière-plan. Relancez exactement le même essai pour retrouver son reçu, sans créer une seconde mission.</div>';
     return;
   }
   const result = outcome.result || {};
@@ -5372,49 +5384,104 @@ async function iwSetStatus(workerId, status) {
 
 // Lance une mission en arriere-plan et attend son resultat. Renvoie { result } (resultat final ou erreur), { accountRequired: true } ou { timedOut: true }.
 // Utilise par la fiche (runTask) et par l'essai a blanc de l'assistant : une seule facon de faire, un seul garde-fou serveur.
+const MISSION_RECEIPT_PREFIX = "bk-mission-receipt-v1:";
+const MISSION_RECEIPT_MAX_AGE = 6 * 86400000; // server keeps jobs 7 days
+async function missionReceiptScope(clientId, workerId, body) {
+  if (!clientId || !window.crypto || !crypto.subtle) throw new Error("Impossible de sécuriser le reçu de mission. Aucun envoi effectué.");
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([
+    clientId, workerId, body.objective, body.level ?? null, body.mode === "mission" ? "mission" : null, body.conversationId || ""
+  ])));
+  return MISSION_RECEIPT_PREFIX + Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
+}
+async function withMissionReceiptLock(scope, fn) {
+  if (navigator.locks && typeof navigator.locks.request === "function") return navigator.locks.request(scope, fn);
+  return fn(); // synchronous storage reservation in one tab; cross-tab locking requires Web Locks
+}
+async function reserveMissionReceipt(scope) {
+  return withMissionReceiptLock(scope, () => {
+    let r;
+    try { r = JSON.parse(localStorage.getItem(scope) || "null"); } catch { throw new Error("Reçu de mission inaccessible. Aucun envoi effectué."); }
+    if (r) {
+      if (!/^[a-f0-9]{32}$/.test(r.requestId || "") || !Number.isFinite(r.createdAt) ||
+          (r.jobId && !/^JOB-[A-F0-9]{32}$/.test(r.jobId))) throw new Error("Reçu invalide. Vérifiez l’activité avant de relancer.");
+      if (Date.now() - r.createdAt >= MISSION_RECEIPT_MAX_AGE) throw new Error("Reçu ancien : vérifiez l’activité avant toute nouvelle mission.");
+      return r;
+    }
+    const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+    r = {requestId, jobId: "", createdAt: Date.now()};
+    try { localStorage.setItem(scope, JSON.stringify(r)); } catch { throw new Error("Impossible de conserver le reçu. Aucun envoi effectué."); }
+    return r;
+  });
+}
+async function updateMissionReceipt(scope, requestId, jobId) {
+  return withMissionReceiptLock(scope, () => {
+    const current = JSON.parse(localStorage.getItem(scope) || "null");
+    if (!current || current.requestId !== requestId) return;
+    if (jobId === null) localStorage.removeItem(scope);
+    else { current.jobId = jobId; localStorage.setItem(scope, JSON.stringify(current)); }
+  });
+}
 async function submitMissionAndWait(workerId, objective, onUpdate, extra) {
   const endpoint = workerId === "chloe" ? "/api/chloe/task" : `/api/workers/${workerId}/task`;
-  const started = await fetchJson(endpoint + "/async", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(Object.assign({ objective, level: currentMissionLevel() }, extra || {})),
-  });
-  if (started.error === "ACCOUNT_REQUIRED") return { accountRequired: true };
-  if (started.error || !started.jobId) {
-    // Garde refusee en amont (compte, abonnement, Worker non embauche, objectif...) : c'est le resultat, rendu comme d'habitude.
-    return { result: started };
+  // Resolve current identity, not an old tab's cached account. Storage contains only a hashed scope and random receipt.
+  const me = await fetchJson("/api/account/me");
+  if (!me.loggedIn || !me.clientId) return { accountRequired: true };
+  const body = Object.assign({objective, level:currentMissionLevel()}, extra || {});
+  const scope = await missionReceiptScope(me.clientId, workerId, body);
+  const receipt = await reserveMissionReceipt(scope);
+  let jobId = receipt.jobId;
+  if (!jobId) {
+    let started;
+    try {
+      started = await fetchJson(endpoint + "/async", {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify(Object.assign({}, body, {requestId:receipt.requestId})),
+      });
+    } catch (e) {
+      // A dropped HTTP response does NOT prove rejection. Preserve the same key; the next click recovers the receipt.
+      return {timedOut:true, uncertain:true};
+    }
+    if (started.error === "ACCOUNT_REQUIRED") return {accountRequired:true};
+    if (!started.jobId) {
+      const definite = ["OBJECTIVE_REQUIRED","WORKER_NOT_INCLUDED","SUBSCRIPTION_REQUIRED","USAGE_LIMIT_REACHED",
+        "TOO_MANY_RUNNING_MISSIONS","CONVERSATION_NOT_FOUND","UNKNOWN_WORKER","INVALID_REQUEST_ID"];
+      if (definite.includes(started.error)) {
+        // Keep the key even on a preflight refusal: a concurrent tab may have
+        // already submitted it. A later explicit retry can reuse the same key.
+        return {result:started};
+      }
+      return {timedOut:true, uncertain:true};
+    }
+    if (!/^JOB-[A-F0-9]{32}$/.test(started.jobId)) return {timedOut:true, uncertain:true};
+    jobId = started.jobId;
+    // If polling later fails, resume GET by jobId, not a second POST.
+    try {await updateMissionReceipt(scope, receipt.requestId, jobId);} catch (e) { /* idempotent request key remains */ }
   }
   const POLL_INTERVAL_MS = 2000;
   const MAX_POLL_ATTEMPTS = 330; // ~11 min
   let pollFailures = 0;
   for (let attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
     let job;
     try {
-      job = await fetchJson(`/api/missions/async/${started.jobId}`, {
-        method: "GET",
-        headers: { "Content-Type": "application/json" },
-      });
+      job = await fetchJson(`/api/missions/async/${jobId}`, {method:"GET", headers:{"Content-Type":"application/json"}});
       pollFailures = 0;
     } catch (pollErr) {
-      // Coupure passagere (deploiement, reseau mobile, appli en arriere-plan) : la mission continue cote serveur,
-      // on reessaie au lieu d'abandonner (et de pousser le client a relancer une 2e mission payante).
-      if (++pollFailures >= 8) throw pollErr;
+      if (++pollFailures >= 8) return {timedOut:true, uncertain:true};
       continue;
     }
-    if (job.error === "ACCOUNT_REQUIRED") return { accountRequired: true };
-    if (job.error) return { result: job };
-    if (typeof onUpdate === "function") { try { onUpdate(job); } catch (e) { /* l'affichage de l'attente ne doit jamais casser la mission */ } }
-    if (job.status === "DONE") return { result: job.result || {} };
-    if (job.status === "ERROR") {
-      // Worker non embauche (verifie une seconde fois par le job) : l'interface propose alors d'embaucher, pas un message technique.
-      if (job.errorCode === "WORKER_NOT_INCLUDED") return { result: { error: "WORKER_NOT_INCLUDED", detail: job.error, workerId } };
-      // Une autre mission a consomme le reste de la session ou de la semaine entre l'envoi et la reservation : meme carte qu'un refus immediat.
-      if ((job.errorCode === "USAGE_LIMIT_REACHED" || job.errorCode === "SUBSCRIPTION_REQUIRED") && job.errorPayload) return { result: job.errorPayload };
-      return { result: { error: "SUBMIT_EXCEPTION", detail: job.error } };
+    if (job.error === "ACCOUNT_REQUIRED") return {accountRequired:true};
+    if (job.error && !job.status) return {timedOut:true, uncertain:true};
+    if (typeof onUpdate === "function") { try {onUpdate(job);} catch(e) {} }
+    if (job.status === "DONE" || job.status === "ERROR") {
+      await updateMissionReceipt(scope, receipt.requestId, null);
+      if (job.status === "DONE") return {result:job.result || {}};
+      if (job.errorCode === "WORKER_NOT_INCLUDED") return {result:{error:"WORKER_NOT_INCLUDED",detail:job.error,workerId}};
+      if ((job.errorCode === "USAGE_LIMIT_REACHED" || job.errorCode === "SUBSCRIPTION_REQUIRED") && job.errorPayload) return {result:job.errorPayload};
+      return {result:{error:"SUBMIT_EXCEPTION",detail:job.error}};
     }
   }
-  return { timedOut: true };
+  return {timedOut:true, uncertain:true};
 }
 
 // ---------- FICHE DU WORKER : panneau « Installer » (Worker du forfait) ou « Embaucher » (Worker hors forfait) ----------

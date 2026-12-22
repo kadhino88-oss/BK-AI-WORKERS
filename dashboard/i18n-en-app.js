@@ -2,6 +2,16 @@
    tableaux de bord). Les textes avec valeurs inserees passent par BK_EN_FRAG
    (fragments remplaces a l'interieur de la phrase). */
 Object.assign(window.BK_EN, {
+  "Impossible de conserver le reçu. Aucun envoi effectué.": "The mission receipt could not be saved. Nothing was submitted.",
+  "Impossible de sécuriser le reçu de mission. Aucun envoi effectué.": "The mission receipt could not be secured. Nothing was submitted.",
+  "Reçu de mission inaccessible. Aucun envoi effectué.": "The mission receipt is inaccessible. Nothing was submitted.",
+  "Reçu ancien : vérifiez l’activité avant toute nouvelle mission.": "This receipt is old: check activity before starting a new mission.",
+  "Reçu invalide. Vérifiez l’activité avant de relancer.": "Invalid receipt. Check activity before trying again.",
+  "La mission peut continuer en arrière-plan. Reprenez cette même demande pour retrouver son reçu, sans créer une seconde mission.": "The mission may continue in the background. Resume the same request to recover its receipt without creating a second mission.",
+  "Retrouver la mission": "Recover mission",
+  "Rouvrez la même conversation pour retrouver cette mission.": "Reopen the same conversation to recover this mission.",
+  "L'essai peut continuer en arrière-plan. Relancez exactement le même essai pour retrouver son reçu, sans créer une seconde mission.": "The test may continue in the background. Retry the exact same test to recover its receipt without creating a second mission.",
+
   "Discussion avec ce Worker": "Chat with this Worker",
   "Relais terminé": "Handoff completed",
   "Relais en échec": "Handoff failed",
