@@ -150,4 +150,30 @@ class Tests(unittest.TestCase):
     code,replayed=self.req(body=p);self.assertEqual(code,202)
     self.assertTrue(replayed.get('replayed'));self.assertEqual(replayed['jobId'],job)
     self.assertEqual(calls,[1]);self.assertFalse(attached)
+ def test_project_engine_unverified_refused_and_resume_pauses_before_debit(self):
+  from unittest.mock import patch
+  def outage(*args):raise RuntimeError('Synthetic probe failure')
+  env={'BK_PROJECTS':'1','BK_PROJECTS_ALLOW':A,'BK_SECRET_ANTHROPIC':'SYNTHETIC_TEST_NOT_A_KEY'}
+  caps=lambda *_:server.provider_router.capabilities_for('anthropic')
+  with patch.object(server,'DASHBOARD_CLIENT_ID',A),patch.object(server,'engine_capabilities',caps):
+   service,api=server.projects_wiring.build(server,env=env,resolve_scope=lambda c:dict(chloe=True,allowed=['alex'],denied=[]))
+   with patch.object(server,'PROJECTS',service),patch.object(server,'PROJECTS_API',api):
+    code,out=self.req('/api/projects',dict(goal='Projet fictif à reprendre'))
+    self.assertEqual(code,201,out);pid=out['projectId']
+    for label,probe in [('outage',outage),('none',None),('invalid',lambda *_:dict(engine='anthropic',longProjects='true',toolUse='reliable')),('ollama',lambda *_:server.provider_router.capabilities_for('ollama'))]:
+     with self.subTest(label=label),patch.object(server,'engine_capabilities',probe):
+      code,out=self.req('/api/projects',dict(goal='Contrôle fictif du moteur'))
+      self.assertEqual(code,400,out);self.assertEqual(out.get('error'),'ENGINE_NO_PROJECTS');self.assertNotIn('projectId',out)
+    with patch.object(server,'engine_capabilities',outage):
+     code,out=self.req('/api/projects',dict(goal='Choix explicite fictif',projectEngine='anthropic'))
+     self.assertEqual(code,400,out);self.assertEqual(out.get('error'),'ENGINE_NO_PROJECTS')
+     for index in range(2):
+      if index:
+       code,out=self.req('/api/projects/'+pid+'/resume',{})
+       self.assertEqual(code,200,out);self.assertEqual(out['status'],'PLANNING')
+      self.assertFalse(service._start_step(pid,'PLAN1',service.now()))
+      st=service.store.state(pid);self.assertEqual(st['status'],'PAUSED');self.assertEqual(st['statusReason'],'ENGINE_NO_PROJECTS')
+      self.assertEqual(st['budget']['creditsCharged'],0);self.assertEqual(st['counters']['stepsRun'],0)
+     code,out=self.req('/api/projects/'+pid+'/cancel',{});self.assertEqual(code,200,out)
+     self.assertEqual(service.store.state(pid)['status'],'CANCELLED');self.assertFalse(service._start_step(pid,'PLAN1',service.now()))
 if __name__=='__main__':unittest.main(verbosity=2)
