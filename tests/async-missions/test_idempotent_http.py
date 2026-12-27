@@ -130,4 +130,24 @@ class Tests(unittest.TestCase):
   p=self.data(mode='mission');code,a=self.req('/api/chloe/task/async',p);self.assertEqual(code,202)
   self.assertEqual(self.req('/api/chloe/task/async',p|{'mode':'other'})[0],409)
   self.assertEqual(self.req('/api/chloe/task/async',p)[1]['jobId'],a['jobId']);self.wait_calls(1)
+ def test_failed_launch_is_error_and_replay_is_not_new_mission(self):
+  for result,expected in (({'error':'SUBMIT_FAILED','detail':'FAKE_DIAGNOSTIC_INTERNAL'},'SUBMIT_FAILED'),({'error':'SUBMIT_EXCEPTION'},'SUBMIT_EXCEPTION'),({'error':'SUBMIT_TIMEOUT'},'SUBMIT_TIMEOUT'),({'error':'UNKNOWN_LAUNCH_ERROR'},'SUBMIT_INVALID_RESULT'),({},'SUBMIT_INVALID_RESULT'),(None,'SUBMIT_INVALID_RESULT')):
+   with self.subTest(expected=expected,result=result):
+    calls=[]; attached=[]
+    def failed(*args,**kwargs):
+     calls.append(1);return result
+    server.submit_task=failed
+    server.attach_pending_action=lambda r:(attached.append(1),r)[1]
+    p=self.data();code,a=self.req(body=p);self.assertEqual(code,202)
+    job=a['jobId'];end=time.monotonic()+5;b={}
+    while time.monotonic()<end:
+     code,b=self.req('/api/missions/async/'+job)
+     if b.get('status') in ('ERROR','DONE'):break
+     time.sleep(.02)
+    self.assertEqual(code,200);self.assertEqual(b.get('status'),'ERROR',b)
+    self.assertEqual(b.get('errorCode'),expected);self.assertNotIn('result',b)
+    self.assertNotIn('FAKE_DIAGNOSTIC_INTERNAL',json.dumps(b))
+    code,replayed=self.req(body=p);self.assertEqual(code,202)
+    self.assertTrue(replayed.get('replayed'));self.assertEqual(replayed['jobId'],job)
+    self.assertEqual(calls,[1]);self.assertFalse(attached)
 if __name__=='__main__':unittest.main(verbosity=2)
