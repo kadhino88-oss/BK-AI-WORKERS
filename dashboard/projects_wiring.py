@@ -158,28 +158,25 @@ def build(srv, env=None, **overrides):
                 "portraitUrl": portrait(wid) if portrait else f"/portraits/{wid}.jpg"}
 
     def engine_gate(client_id, level, project_engine=None):
-        """Un projet tourne sur le lanceur Claude (outils serveur, fichiers, longue boucle). Si le proprietaire a choisi un autre moteur pour ce compte (dashboard/provider_router.py,
-        capacite longProjects absente) ou si le plafond de depense Claude est atteint, on refuse honnetement au lieu de depenser la cle de la plateforme. Sans choix : aucun effet."""
-        project_key_ready = provider_router.token_present("anthropic", env)
-        if project_engine == "anthropic":
-            if not project_key_ready:
-                return ("Claude n'est pas configuré sur le serveur pour les projets. Aucun projet n'a été créé ni crédit débité. "
-                        "Le propriétaire doit configurer la clé Anthropic du moteur de projet.")
-            return None
-        probe = get("engine_capabilities")
-        if not probe:
-            return None
+        """Require a confirmed, compatible project runner. Never infer availability."""
+        unavailable = "Capacités du moteur non vérifiables. Exécution suspendue."
         try:
+            probe = get("engine_capabilities")
+            if not callable(probe) or project_engine not in (None, "anthropic"):
+                return unavailable
             caps = probe(client_id, level)
-        except Exception:  # noqa: BLE001 - un souci de reglages ne bloque jamais un projet : chemin habituel
-            return None
-        if isinstance(caps, dict) and not caps.get("longProjects"):
-            return ("Chloé reste responsable du projet, mais le moteur sélectionné ne peut pas exécuter ses étapes persistantes. "
-                    "Choisissez « Utiliser Claude pour ce projet » dans ce formulaire pour confier l'exécution au moteur de projet, "
-                    "ou changez le moteur du compte dans Réglages > Moteur IA. Aucun projet n'a été créé ni crédit débité.")
-        if isinstance(caps, dict) and caps.get("longProjects") and not project_key_ready:
-            return ("Le moteur du compte sait planifier, mais le moteur Claude requis pour exécuter les étapes du projet n'est pas configuré. "
-                    "Aucun projet n'a été créé ni crédit débité.")
+            if not isinstance(caps, dict) or type(caps.get("longProjects")) is not bool:
+                return unavailable
+            # Explicit selection uses the requested runner, never an implicit fallback.
+            if project_engine == "anthropic":
+                caps = provider_router.capabilities_for("anthropic")
+            if (caps.get("engine") != "anthropic" or caps.get("longProjects") is not True
+                    or caps.get("toolUse") != "reliable"):
+                return "Moteur incompatible avec les outils des projets persistants."
+            if not provider_router.token_present("anthropic", env):
+                return "Le moteur de projet n’est pas configuré. Exécution suspendue."
+        except Exception:
+            return unavailable
         return None
 
     enabled = overrides.pop("enabled", None)
