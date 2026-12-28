@@ -1,0 +1,111 @@
+name: BK VPS read-only preflight (encrypted result)
+# Candidate only: requires explicit owner approval for a public GitHub run.
+on:
+  push:
+    branches: [jarvis/bk-vps-preflight-20261229]
+    paths: ['.github/workflows/bk-vps-preflight.yml']
+permissions: {}
+jobs:
+  preflight:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-vps-preflight-20261229' && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    concurrency:
+      group: bk-vps-readonly-preflight
+      cancel-in-progress: false
+    steps:
+      - name: Validate pinned SSH target and inspect readiness (read only)
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
+          # Public certificate only; owner keeps ephemeral private key off GitHub.
+          QA_RECIPIENT_CERT_B64: 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVKVENDQW8yZ0F3SUJBZ0lVQjJOd0lvdkowRktZdXpqMW5GQXNtc3k4SEFBd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0lqRWdNQjRHQTFVRUF3d1hRa3NnWkdsaFoyNXZjM1JwWXlCMGNtRnVjM0J2Y25Rd0hoY05Nall4TWpJNApNak16TmpJeFdoY05Nall4TWpNd01qTXpOakl4V2pBaU1TQXdIZ1lEVlFRRERCZENTeUJrYVdGbmJtOXpkR2xqCklIUnlZVzV6Y0c5eWREQ0NBYUl3RFFZSktvWklodmNOQVFFQkJRQURnZ0dQQURDQ0FZb0NnZ0dCQUl4UlU1UzEKRlUyVHpDRzgxUWxmcTE2L2lqQ0FZZnFrWWpNMFJzZUJuazZ0K1NPMi8xcTYwbDJYZ29kVkcxdXVidEV5NDVBbwo0K3ZKSk1wR1RYYnQ0KzUvYWEvRlJSbUl4aVNnZVFyNlBkWFlGK3BZbWF5YklwQ2Q2aGtKeSs4RTA1TXpLY0pMCnRnaEN1Uk94QnhSRjB6SVNvbExqTEFic0liSG14YjZHZTYvV1BTcTBnU1hodnZXNWIvNEZkcHhFbmdvZEp2YUcKek9qRGVhY25naVl2Z0JmL05tTVMvKzI0cFR0NEtzUWJ0cHJ1VE5YbDZjUDJIWjBxWXM4N1ZaQW1qQU05MzdqTQpMdFFYUEFCbWt1eWRaQ1RTeDdQVFNzL2RkaUc0dnRKdjZicGdVd0o5QkJVeXJsZkdNb0hRbmp3Z0RLcWt5bW9DCjVzNVZ1OEEvTXNsMlJYQkMxYTBlRnFBa3ovVjNlSUoxb3BpM2FuZWxSTzVQbHBzNU95MHZGVC93VUkrMmdaYTUKWGsydFRwWmxqeEoxZlFBajFWN1RtcWVncmVJd2NrZHFpaTdPVkYrL0d6V3lTUlZ2QW9WMkE1VDc1bXZQenV3aQo0ZUw5Wk0wMExndW5hTFlDZEtNMWVUc3I3VzdVNSt6ZDZLTkdNakZpanViRG41NE1yYjZsaytscEdRSURBUUFCCm8xTXdVVEFkQmdOVkhRNEVGZ1FVNWVGWDdJdGdrM0wrMTZLS2QzVGk1RGdPM1Brd0h3WURWUjBqQkJnd0ZvQVUKNWVGWDdJdGdrM0wrMTZLS2QzVGk1RGdPM1Brd0R3WURWUjBUQVFIL0JBVXdBd0VCL3pBTkJna3Foa2lHOXcwQgpBUXNGQUFPQ0FZRUFoV0NmWUowVEVBdTBQWlJYTmJyRGZvRnZHSTJzd3ZpT2NNVlV3MmU0U09WWU5rbjFFZENUCmRPTE14YkhJUFRWN2dWVnMwYVZPelVPQVBmVlRKaHVRM3dtV2YzejFHUFR2eGZsYjJJQlJXY0tsK3dXNWRhZlEKWlpCNkNFZ1laK2JIZ28vS2RFcHdkQmxWZ0RZb2NGVVNaSUFaUWtyRUhMbTNQenc0RGUzdDNkUzNjM3V5aTArZQpsTVZzSENGMytLZUtMU1BuZXFaZXZacWZZejd2NkpoeVlRazhGSGt5Yk1wQWQ0UVUwVHJLc1R0NUxxWjJBQmU1CjFJZjJDWmJTeFdYTlZLSGtwWFJYR1ErVk9PVU80ZkxJMDhZSGtmYVc3aU5Ybm9Da1pFblNjWVVXb1VtcHZjOGQKOEdMYkMrWjdoRlM5WXdmL2FsbVpDWDFSU3kyVkdDWmRubW8wd0tlelVaeFo1UHRkWGhHS1lkaXh6MmJKdG94Vwo1dEswc0QrUEdndExLK0pKTWgvSkZGZjlSYWhMc1hyb0pXUFF3U3AzbHAvakRlM1pnWmt0TU9rQktCOUNtQ2RwCkI3Vy9xNTh5a0FuSy9nNFA0dXhaeWQ5L2NzSXFnaG1oUXlaMDdUZWZRUVpUN0hRY3V0WFVxck45UVBnYnBXWmUKYVk5WElXNGloNEVTCi0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K'
+          QA_RECIPIENT_CERT_SHA256: '8df0f6b2d9ce5738fb6aec995b0f5f6407639477c451abef443a10d3fb47d021'
+        run: |
+          set -euo pipefail
+          set +x
+          # Do not execute arbitrary source checkout or PR contents.
+          [[ "$GITHUB_REPOSITORY" == 'kadhino88-oss/BK-AI-WORKERS' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/jarvis/bk-vps-preflight-20261229' ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_ACTOR" == kadhino88-oss ]]
+          [[ -n "${SSH_KEY:-}" && -n "${KNOWN_HOSTS:-}" ]]
+          [[ "${HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]]
+          [[ "${SSH_USER:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]{0,31}$ ]]
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          # Validate recipient before using the SSH credential.
+          [[ "$QA_RECIPIENT_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          printf '%s' "$QA_RECIPIENT_CERT_B64" | base64 -d > "$d/recipient.pem" 2>/dev/null
+          [[ "$(sha256sum "$d/recipient.pem" | cut -d' ' -f1)" == "$QA_RECIPIENT_CERT_SHA256" ]] || exit 1
+          openssl x509 -in "$d/recipient.pem" -noout -checkend 3600 >/dev/null 2>&1 || exit 1
+          # No network lookup: existing attested key must match the exact target.
+          ssh-keygen -F "$HOST" -f "$d/known_hosts" > /dev/null 2>&1 || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          if ! readout="$(ssh -F /dev/null -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o IdentitiesOnly=yes -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no -o ClearAllForwardings=yes \
+            -o PermitLocalCommand=no -o ConnectTimeout=8 -i "$d/key" \
+            "$SSH_USER@$HOST" 'bash -s' 2>/dev/null <<'REMOTE'
+          set -euo pipefail
+          test -d "$HOME/BK-AI-WORKERS" || exit 1
+          test -r /proc/meminfo || exit 1
+          mem="$(awk '/^MemAvailable:/{print $2; exit}' /proc/meminfo)"
+          disk="$(df -Pk / | awk 'NR==2{print $4}')"
+          cpu="$(nproc)"
+          [[ "$mem" =~ ^[0-9]+$ && "$disk" =~ ^[0-9]+$ && "$cpu" =~ ^[0-9]+$ ]]
+          ram=0; storage=0; cores=0; app=0; ollama=0; isolated=0; linux=0
+          [[ "$(uname -s)" == Linux ]] && linux=1
+          (( mem >= 2097152 )) && ram=1
+          (( disk >= 5242880 )) && storage=1
+          (( cpu >= 2 )) && cores=1
+          if command -v docker >/dev/null && docker ps --format '{{.ID}}' >/dev/null 2>&1; then
+            appid="$(docker ps --filter 'name=^/bk-ai-workers-app-1$' --format '{{.ID}}')"
+            if [[ "$appid" =~ ^[a-f0-9]+$ ]]; then
+              # Do not inspect environment, labels or secrets.
+              st="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$appid")"
+              mount="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}present{{end}}{{end}}' "$appid")"
+              [[ "$st" == healthy || "$st" == running ]] && [[ "$mount" == present ]] && app=1
+            fi
+            oid="$(docker ps --filter 'name=ollama' --format '{{.ID}}')"
+            if [[ "$oid" =~ ^[a-f0-9]+$ ]]; then
+              ollama=1
+              mode="$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$oid")"
+              # Conservative: inspection itself must succeed; no published ports and no host network.
+              if ports="$(docker port "$oid" 2>/dev/null)"; then
+                [[ "$mode" != host && -z "$ports" ]] && isolated=1
+              fi
+            fi
+          fi
+          if command -v ollama >/dev/null; then ollama=1; fi
+          # No model inference or payload. Fixed record; exact resources only in encrypted envelope.
+          printf 'BKPF1:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s\n' "$linux" "$mem" "$disk" "$cpu" "$ram" "$storage" "$cores" "$app" "$ollama" "$isolated"
+          REMOTE
+          )"; then
+            echo 'TRANSPORT_NOT_ESTABLISHED'
+            exit 1
+          fi
+          # Any unexpected data is discarded, not echoed, and not encrypted.
+          [[ "$readout" =~ ^BKPF1:[01]:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,5}:[01]:[01]:[01]:[01]:[01]:[01]$ ]] || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          # Encrypt before saving anything: CMS AES-256-GCM and certificate RSA-OAEP SHA256.
+          printf '%s\n' "$readout" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$d/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/bk-vps-preflight.cms" 2>/dev/null
+          unset readout
+          test -s "$RUNNER_TEMP/bk-vps-preflight.cms"
+          echo 'TRANSPORT_RESULT_ENCRYPTED'
+      - name: Upload encrypted envelope only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bk-vps-preflight-envelope
+          path: ${{ runner.temp }}/bk-vps-preflight.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
