@@ -1,0 +1,31 @@
+name: BK normal adapter regression (local mocks)
+on:
+  push:
+    branches: [jarvis/bk-ollama-normal-regression-20261229]
+    paths: ['.github/workflows/bk-ollama-normal-regression.yml']
+permissions:
+  contents: read
+jobs:
+  normal-regression:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-ollama-normal-regression-20261229' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact adapter and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 0463d5bbc1f40bab7fba5e9ddd3ab43216f0227a
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD)" = '.github/workflows/bk-ollama-normal-regression.yml'
+          printf '%s  %s\n' 5868d9d7b7f38394d09c5a2d56476eed98dab01771e8bbc469c4f52a277059a3 core/ai/adapters/OPENAI-COMPAT-ADAPTER.ps1 67dcf2d662438bc936914149e415cef3ec19ed69b74b8bd6c63c8aa9994238d5 tests/test_local_only_adapter_http.py | sha256sum -c -
+          command -v pwsh
+      - name: Existing normal adapter and router regression only
+        shell: bash
+        run: |
+          set -euo pipefail
+          env -u BK_PORTFOLIO_LOCAL_ONLY python3 -B -m unittest discover -s tests/providers -p test_openai_adapter.py -v
+          env -u BK_PORTFOLIO_LOCAL_ONLY python3 -B -m unittest discover -s tests/providers -p test_router.py -v
