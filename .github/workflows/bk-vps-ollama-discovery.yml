@@ -1,0 +1,130 @@
+name: BK VPS Ollama discovery (encrypted result)
+# Candidate only: requires explicit owner approval for a public GitHub run.
+on:
+  push:
+    branches: [jarvis/bk-vps-ollama-discovery-20261229]
+    paths: ['.github/workflows/bk-vps-ollama-discovery.yml']
+permissions: {}
+jobs:
+  preflight:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-vps-ollama-discovery-20261229' && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    concurrency:
+      group: bk-vps-readonly-ollama-discovery
+      cancel-in-progress: false
+    steps:
+      - name: Validate pinned SSH target and inspect readiness (read only)
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
+          # Public certificate only; owner keeps ephemeral private key off GitHub.
+          QA_RECIPIENT_CERT_B64: 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVNekNDQXB1Z0F3SUJBZ0lVRm42UkFhd3A5OVRjZnZKZFZQeXQ0RHVVbXJzd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0tURW5NQ1VHQTFVRUF3d2VRa3NnVDJ4c1lXMWhJR1JwWVdkdWIzTjBhV01nZEhKaGJuTndiM0owTUI0WApEVEkyTVRJeU9ESXpOREUxTTFvWERUSTJNVEl6TURJek5ERTFNMW93S1RFbk1DVUdBMVVFQXd3ZVFrc2dUMnhzCllXMWhJR1JwWVdkdWIzTjBhV01nZEhKaGJuTndiM0owTUlJQm9qQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FZOEEKTUlJQmlnS0NBWUVBNHFDU1RDR2h5RUJ5KzFTYUsvcS9rN1VuS0NCUEdrUHVaY3hOMlVURjZwdWxlSnFKQ21MNAozSlNTMTNseVhWVmJZWnYyY3hydXhFVkdDcUdQb21RT1ZKN3V0b0JOU2dlTGxSNXVLODNHTyt4YTdMVHVzd2VUCkFYVG9CM3dZcHZMcjU3c2d3NS8xenFJRnpJUHIxaWtjTEw0NENXSmExRHFEWXNOT3gwN2F3MWoxMVdORHFSS24KZUIxeEtaN3oxbnQ4TXp2NG0wdVVXSi9CU2tyZXZiQ3N5Uy92MXJJdWRBYjZ1MGFIb0l6eGUxV3poY0hhUlNKUAphcDNvT2pMekpqbUhGc3hMa0lKVHZoZmtORnllZWJFbkVCSlFnbnphT3l0ckgyWGFydlU4Z3NwdUdnWVIzdFUyCi9iWFhlS1o3UVJabTBpU0p6dTBkY2pTRDl1OWlWQzI2SGFRRmNUd2ZsM1NqZUlCc1FVUXNWeHlzMVFJQWJHRkQKSDg5SW1udnQ2WGlOZS96MGE3NlY1TFltQ2Y5cjUyTzZ1c2ZMaVg5Q1BidjBuNlAyc1pFbmVFeUlzVzM1ZU1hSQpQNWgyNGVndndoSjBNT3NQWnRGd1ZlVnhKbzhNVGZGSklzRFdUMUkxcWFoa0RBaXBDMkV4REpZekxqRW1Mc1Z4Cko4US9la1Y0LzRUQkFnTUJBQUdqVXpCUk1CMEdBMVVkRGdRV0JCUk1wYXZudEpUb1B4eEhHSjM5Z3JuK2M2NTEKb2pBZkJnTlZIU01FR0RBV2dCUk1wYXZudEpUb1B4eEhHSjM5Z3JuK2M2NTFvakFQQmdOVkhSTUJBZjhFQlRBRApBUUgvTUEwR0NTcUdTSWIzRFFFQkN3VUFBNElCZ1FBS3Nxb0l4OEkxUHgrMDdocS8vNDgyZ1ZQYmtqOWx0aS9WClNZSW5uUXhrTWttZ21hbWpiOHBBMHlQR2s5Yldhc1E1dnFPbmpud2RxcXY0Q01jelU3bDZoMmJHeGsrVUxpQ3IKaGxiV1RtY0FNRklKZ1VTWjhQODJ3c2J2Nno4RHRhcUo0L200VSsvclFoSno2UEZhQlduc0tmVWpUQXM5KzdPagpqMEtlZ3N1dHlsWVdyNlplTjhpejc1RmVlY2tYL2lJU0IyUzlNVU1EYytZd3RFU1FlbENLNjh3UGN4VFdDVUN2Clp1REZReDN4Q2VsYXZ4d0RpV1A5QzdHRjRVZCt2dll0UUc2TVpsSnppdGwxcWVzYjdxRVhNdDV1TTF4dENwUkMKeHJhR0daSjBTSWhLcktYeENHaXlDWUJTWUZCZ2k1amFnbUhyVDU2RDVNZmxwZHVwSjUvK3VISEpVZklUcjRSZQpueXVuQXpqdGJQUVB0eGNZVXNibUVUMkdBbU1UWWVGSndCcU54UlVQdjhWbHdlNFoxQU5OdnpaOGw0RVl1QkJ3CkJ4aStTZ3NjZmRGblN2VHo3NWdCM2U4WmVzbEtWTTVHWDZrNEZVTXBiZ3Zra2pDcTZRVWFnTmxsZEF1YlVwVUoKaGdDNmIxVjlENVJTVTdsQUlzdVdjSjJBajhoNVFEYz0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo='
+          QA_RECIPIENT_CERT_SHA256: 'f5f7b7519592f4e2dc9c0bdc670a906a54874cd51bb007f0764f0cb6fd14aaed'
+        run: |
+          set -euo pipefail
+          set +x
+          # Do not execute arbitrary source checkout or PR contents.
+          [[ "$GITHUB_REPOSITORY" == 'kadhino88-oss/BK-AI-WORKERS' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/jarvis/bk-vps-ollama-discovery-20261229' ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_ACTOR" == kadhino88-oss ]]
+          [[ -n "${SSH_KEY:-}" && -n "${KNOWN_HOSTS:-}" ]]
+          [[ "${HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]]
+          [[ "${SSH_USER:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]{0,31}$ ]]
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          # Validate recipient before using the SSH credential.
+          [[ "$QA_RECIPIENT_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          printf '%s' "$QA_RECIPIENT_CERT_B64" | base64 -d > "$d/recipient.pem" 2>/dev/null
+          [[ "$(sha256sum "$d/recipient.pem" | cut -d' ' -f1)" == "$QA_RECIPIENT_CERT_SHA256" ]] || exit 1
+          openssl x509 -in "$d/recipient.pem" -noout -checkend 3600 >/dev/null 2>&1 || exit 1
+          # No network lookup: existing attested key must match the exact target.
+          ssh-keygen -F "$HOST" -f "$d/known_hosts" > /dev/null 2>&1 || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          if ! readout="$(ssh -F /dev/null -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o IdentitiesOnly=yes -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no -o ClearAllForwardings=yes \
+            -o PermitLocalCommand=no -o ConnectTimeout=8 -i "$d/key" \
+            "$SSH_USER@$HOST" 'bash -s' 2>/dev/null <<'REMOTE'
+          set -euo pipefail
+          # Discovery only: do not infer absence from one negative indicator.
+          cli=0; svc_checked=0; active=0; enabled=0; proc_checked=0; procs=0
+          ss_checked=0; listeners=0; docker_checked=0; docker_total=0; docker_live=0
+          tags_checked=0; tags_valid=0; models=0
+          command -v ollama >/dev/null 2>&1 && cli=1
+          if command -v systemctl >/dev/null 2>&1; then
+            if systemctl show -p LoadState --value ollama.service >/dev/null 2>&1; then
+              svc_checked=1
+              systemctl is-active --quiet ollama.service 2>/dev/null && active=1
+              systemctl is-enabled --quiet ollama.service 2>/dev/null && enabled=1
+            fi
+          fi
+          if comms="$(ps -eo comm= 2>/dev/null)"; then
+            proc_checked=1
+            procs="$(printf '%s\n' "$comms" | awk '$1=="ollama" || $1=="ollama_runner" || $1=="ollama-runner" || $1=="ollama_llama_se" || $1=="ollama_llama_server"{n++} END{print n+0}')"
+            unset comms
+          fi
+          if sockets="$(ss -H -ltn 2>/dev/null)"; then
+            ss_checked=1
+            listeners="$(printf '%s\n' "$sockets" | awk '$4 ~ /:11434$/{n++} END{print n+0}')"
+            unset sockets
+          fi
+          if ids="$(docker ps -aq 2>/dev/null)"; then
+            docker_checked=1
+            while IFS= read -r cid; do
+              [[ -z "$cid" ]] && continue
+              if [[ ! "$cid" =~ ^[a-f0-9]{12,64}$ ]]; then docker_checked=0; continue; fi
+              if meta="$(docker inspect --format '{{.Name}} {{.Config.Image}} {{if .Config.Entrypoint}}{{index .Config.Entrypoint 0}}{{end}}' "$cid" 2>/dev/null)" && state="$(docker inspect --format '{{.State.Running}}' "$cid" 2>/dev/null)"; then
+                # Match solely name, image, first entrypoint executable; no env, labels, args, mounts or logs.
+                if [[ "${meta,,}" == *ollama* ]]; then
+                  ((docker_total+=1))
+                  [[ "$state" == true ]] && ((docker_live+=1))
+                fi
+              else
+                docker_checked=0
+              fi
+              unset meta state
+            done <<< "$ids"
+            unset ids
+          fi
+          # Only known Ollama-compatible loopback port, never a configured URL, remote host, redirect or inference.
+          if (( ss_checked && listeners > 0 )) && command -v curl >/dev/null && command -v python3 >/dev/null; then
+            tags_checked=1
+            for loopback in '127.0.0.1' '[::1]'; do
+              if n="$(curl --silent --show-error --fail --noproxy '*' --proto '=http' --max-redirs 0 --max-time 4 --max-filesize 131072 --write-out '\n%{http_code}' "http://$loopback:11434/api/tags" 2>/dev/null | python3 -c 'import sys,json; b=sys.stdin.buffer.read(131078); body,code=b.rsplit(b"\n",1); assert code==b"200" and 0<len(body)<=131072; d=json.loads(body); assert isinstance(d,dict) and isinstance(d.get("models"),list) and len(d["models"])<=10000 and all(isinstance(m,dict) for m in d["models"]); print(len(d["models"]))' 2>/dev/null)" && [[ "$n" =~ ^[0-9]{1,5}$ ]]; then
+                tags_valid=1; models="$n"; break
+              fi
+            done
+          fi
+          # Counts/booleans only, encrypted by caller; no addresses, model names or private payload.
+          printf 'BKOD1:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s\n' "$cli" "$svc_checked" "$active" "$enabled" "$proc_checked" "$procs" "$ss_checked" "$listeners" "$docker_checked" "$docker_total" "$docker_live" "$tags_checked" "$tags_valid" "$models"
+          REMOTE
+          )"; then
+            echo 'TRANSPORT_NOT_ESTABLISHED'
+            exit 1
+          fi
+          # Any unexpected data is discarded, not echoed, and not encrypted.
+          [[ "$readout" =~ ^BKOD1:[01]:[01]:[01]:[01]:[01]:[0-9]{1,8}:[01]:[0-9]{1,8}:[01]:[0-9]{1,8}:[0-9]{1,8}:[01]:[01]:[0-9]{1,5}$ ]] || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          # Encrypt before saving anything: CMS AES-256-GCM and certificate RSA-OAEP SHA256.
+          printf '%s\n' "$readout" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$d/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/bk-vps-ollama-discovery.cms" 2>/dev/null
+          unset readout
+          test -s "$RUNNER_TEMP/bk-vps-ollama-discovery.cms"
+          echo 'TRANSPORT_RESULT_ENCRYPTED'
+      - name: Upload encrypted envelope only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bk-vps-ollama-discovery-envelope
+          path: ${{ runner.temp }}/bk-vps-ollama-discovery.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
