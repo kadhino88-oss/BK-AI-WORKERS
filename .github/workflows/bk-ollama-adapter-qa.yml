@@ -1,0 +1,31 @@
+name: BK local-only adapter HTTP fixture
+on:
+  push:
+    branches: [jarvis/bk-ollama-adapter-qa-20261229]
+    paths: ['.github/workflows/bk-ollama-adapter-qa.yml']
+permissions:
+  contents: read
+jobs:
+  adapter-fixture:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-ollama-adapter-qa-20261229' && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    timeout-minutes: 8
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify source-only candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = b8df60f88e327840456fa04a7b947192f3703d3b
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD | sort | tr '\n' ' ')" = ".github/workflows/bk-ollama-adapter-qa.yml core/ai/adapters/OPENAI-COMPAT-ADAPTER.ps1 tests/test_local_only_adapter_http.py "
+          printf '%s  %s\n' 5868d9d7b7f38394d09c5a2d56476eed98dab01771e8bbc469c4f52a277059a3 core/ai/adapters/OPENAI-COMPAT-ADAPTER.ps1 67dcf2d662438bc936914149e415cef3ec19ed69b74b8bd6c63c8aa9994238d5 tests/test_local_only_adapter_http.py | sha256sum -c -
+      - name: PowerShell parser
+        shell: bash
+        run: |
+          pwsh -NoProfile -Command '$tokens=$null;$errors=$null;[void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) "core/ai/adapters/OPENAI-COMPAT-ADAPTER.ps1"),[ref]$tokens,[ref]$errors);if($errors.Count){$errors | ForEach-Object {$_.Message}; exit 1}'
+      - name: Real PowerShell local HTTP fixture (synthetic only)
+        shell: bash
+        run: python3 -B tests/test_local_only_adapter_http.py
