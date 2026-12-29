@@ -1,0 +1,90 @@
+name: BK SEOYA bounded existing engine one tags metadata
+# Owner-approved single isolated SEOYA mission; no production mutation.
+on:
+  push:
+    branches: [jarvis/bk-seoya-tags-bounded-20261229]
+    paths: ['.github/workflows/bk-seoya-tags-bounded.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-seoya-tags-bounded-20261229' && github.run_attempt == 1 && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: bk-seoya-tags-bounded
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact read-only diagnostic source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = dc6297945dccd9439b57a8a65f08645b8e152c94
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD | sort)" = "$(printf '%s\n' .github/workflows/bk-seoya-tags-bounded.yml qa/seoya-tags-bounded/one-tags-remote.sh | sort)"
+          printf '%s  %s\n' 79f2f1e20dae1128dee815fab188d215ff2dfe49674083788ec7673bd9751b3d qa/seoya-tags-bounded/one-tags-remote.sh | sha256sum -c -
+          bash -n qa/seoya-tags-bounded/one-tags-remote.sh
+          cp qa/seoya-tags-bounded/one-tags-remote.sh "$RUNNER_TEMP/bk-seoya-public-read-remote.sh"
+      - name: Start existing engine once, read one metadata response, stop
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
+          # Public certificate only; owner keeps ephemeral private key off GitHub.
+          QA_RECIPIENT_CERT_B64: 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVUekNDQXJlZ0F3SUJBZ0lVY3ZwTVcrTDZVaENDWVluMTYrSkloUzBLTlVnd0RRWUpLb1pJaHZjTkFRRUwKQlFBd056RTFNRE1HQTFVRUF3d3NRa3NnVTBWUFdVRWdZWEJ3Y205MlpXUWdiMjVsSUhSaFozTWdiV1YwWVdSaApkR0VnTWpBeU5qRXlNamt3SGhjTk1qWXhNakk1TVRZeU9UTXhXaGNOTWpZeE1qTXhNVFl5T1RNeFdqQTNNVFV3Ck13WURWUVFEREN4Q1N5QlRSVTlaUVNCaGNIQnliM1psWkNCdmJtVWdkR0ZuY3lCdFpYUmhaR0YwWVNBeU1ESTIKTVRJeU9UQ0NBYUl3RFFZSktvWklodmNOQVFFQkJRQURnZ0dQQURDQ0FZb0NnZ0dCQU1QeUhOdXVyWkR1VlZhZQpoOU9GMGNNM0kwR01KSCtUWGlvYUZ1aWNBd0VpNGtYRytXbU9RSzIvUzJpK0NJRThGMm1BT1EzZVRXTHdjTUhwCkFGMFNvUUNnaTRQUm40WG0wNGF3cHh3ajAreEZqMlJZNG5WOFJvTURHd05MVW80eEJSQk1oRkJOdHRORjVxRmkKbDJ2SUJENzVIbmlTbm5ZaU1wczRmMlRhZFdhT2tQVHBXVmFuWS8rUzBSSnk0WVpFOGR0emZuUEJYb3RpWFc5ZgpEVlF6NWx6QVl2ZEdYNlkvWkxSZ2MvdDJpR01oSzZUbjNTOVRIcE82OUNBZnFVNkhUMTJzblpNT3dRa0k1SHVsCitsWG5TTnJheXRsc2ZOYTlMSXVDQmQ3VEswdXBSbkxZeWJqYmdoOGgvaUJVbWJpUGl1SGtYc1E0RURURHhFNDIKRjJ4U0M5ZFhHQXE0RUJaUWpUYThJSnpGRHI0T0gwcmdNYUMvekJ3ZDRmR2MrSTNQMkFSd0RYR20yK3ZiRUxBKwpmbGNZTldQQ1UyVzhDMVIycGhNdnhKUmN4UUcyWUFnK201SXhRSzNDbVkzOU9MYmIrMTdmdmk5RVlhQmd5V3AxCkVrSExERWh2NU11Vnl5ZXB4TkRWN3RPTmdIRUY3Z1l2cjRaT2hpTTJ0N254SmNxMXp3SURBUUFCbzFNd1VUQWQKQmdOVkhRNEVGZ1FVMnNDSXpNdWc1cFRXbTRTb29YOFJ0YitjakxJd0h3WURWUjBqQkJnd0ZvQVUyc0NJek11Zwo1cFRXbTRTb29YOFJ0YitjakxJd0R3WURWUjBUQVFIL0JBVXdBd0VCL3pBTkJna3Foa2lHOXcwQkFRc0ZBQU9DCkFZRUFmZVc3aStveWMwanZLODdhKzhoTk9Dbm1YZ0dqUVdyTU9vRXNDVTV5dCszcnpKTlVSVlpVbUVyaWFoc0EKTHdFSmJNQ3Vhc1VJU0J3OXd1Qy9VZzJHQmFGQmZ1QUo2QjZBQ2tCZGJxdktYeVRqTS9hOUw2SkE4L1JoZFVXMgplbjR2NlJlQnp0OFpEMzhkeUpuMFVGVmtaSGdEK2xyb0UvMmhBTWRJQ2ZERkV1cXducjRaWGdvR0Z6OXJaZHZmCm5xd3M3Q3lpQmcvQ2lVMmNwUHY5SFVsNk1wT1diYXh6YWZFcVJTQTQ3QTlsNnNacHpubm82dmE3Vk1ZMHc1Z1cKdm1TS3prUjhBb29jRWJIRERjcHpmOHV4Y0tzWGxMbUtSdUJBRmFKa2x1N0I0L3hncytTMWNFZFc1RVRhUEJPYwpZeDkrVEE4U1ZVOHpMME52a3BoRkZielZ6eEhLZTNZQUxnMG1YNlRFaGs2L3NZQmErcmxUNWdwOXI2ejM5a2RnCllVeWE5anVoSWtWU1ZHRzFNQ2RGVmFGbjdtUEdhRjZlK21rV3htdG9Fa2tVMElFY1kwR2lJU1lkVHNpL0MvQ1gKTFdGZUdjYTB6YUUxbjMwYVErK2w2cFIvRGJMTlJEUW9JcmxiaFc5UGdXRlBHZU92dTdPbGZITkdybTg3TVBuMQpzUlkwCi0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K'
+          QA_RECIPIENT_CERT_SHA256: '0496e87dbbc0f70522fd0d20b280f83227a6f7f7324e59b1174faa698e15dcfc'
+        run: |
+          set -euo pipefail
+          set +x
+          # Do not execute arbitrary source checkout or PR contents.
+          [[ "$GITHUB_REPOSITORY" == 'kadhino88-oss/BK-AI-WORKERS' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/jarvis/bk-seoya-tags-bounded-20261229' ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_ACTOR" == kadhino88-oss && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ -n "${SSH_KEY:-}" && -n "${KNOWN_HOSTS:-}" ]]
+          [[ "${HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]]
+          [[ "${SSH_USER:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]{0,31}$ ]]
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          # Validate recipient before using the SSH credential.
+          [[ "$QA_RECIPIENT_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          printf '%s' "$QA_RECIPIENT_CERT_B64" | base64 -d > "$d/recipient.pem" 2>/dev/null
+          [[ "$(sha256sum "$d/recipient.pem" | cut -d' ' -f1)" == "$QA_RECIPIENT_CERT_SHA256" ]] || exit 1
+          openssl x509 -in "$d/recipient.pem" -noout -checkend 3600 >/dev/null 2>&1 || exit 1
+          # No network lookup: existing attested key must match the exact target.
+          ssh-keygen -F "$HOST" -f "$d/known_hosts" > /dev/null 2>&1 || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          if ! readout="$(ssh -F /dev/null -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o IdentitiesOnly=yes -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no -o ClearAllForwardings=yes \
+            -o PermitLocalCommand=no -o ProxyCommand=none -o ProxyJump=none -o ConnectTimeout=8 -i "$d/key" \
+            "$SSH_USER@$HOST" 'timeout --signal=TERM --kill-after=50s 180 env BK_SEOYA_TAGS_APPROVED=YES_BOUNDED_EXISTING_ENGINE_ONE_TAGS bash -s' < "$RUNNER_TEMP/bk-seoya-public-read-remote.sh" 2>/dev/null)"; then
+            echo 'TRANSPORT_NOT_ESTABLISHED'
+            exit 1
+          fi
+          # Any unexpected data is discarded, not echoed, and not encrypted.
+          [[ ${#readout} -le 6000 && "$readout" =~ ^BKSEOTAGS2:[A-Za-z0-9+/=]+$ ]] || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          # Encrypt before saving anything: CMS AES-256-GCM and certificate RSA-OAEP SHA256.
+          printf '%s\n' "$readout" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$d/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/bk-seoya-tags-bounded.cms" 2>/dev/null
+          unset readout
+          test -s "$RUNNER_TEMP/bk-seoya-tags-bounded.cms"
+          echo 'TRANSPORT_RESULT_ENCRYPTED'
+      - name: Upload encrypted envelope only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bk-seoya-tags-bounded-envelope
+          path: ${{ runner.temp }}/bk-seoya-tags-bounded.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
