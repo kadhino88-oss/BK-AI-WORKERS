@@ -1,0 +1,114 @@
+name: BK Ollama isolated postflight (encrypted result)
+# Candidate only: requires explicit owner approval for a public GitHub run.
+on:
+  push:
+    branches: [jarvis/bk-vps-ollama-postflight-20261229]
+    paths: ['.github/workflows/bk-vps-ollama-postflight.yml']
+permissions: {}
+jobs:
+  preflight:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-vps-ollama-postflight-20261229' && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    concurrency:
+      group: bk-vps-ollama-postflight
+      cancel-in-progress: false
+    steps:
+      - name: Validate pinned SSH target and recover pilot status and synthetic test evidence (read only)
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
+          # Public certificate only; owner keeps ephemeral private key off GitHub.
+          QA_RECIPIENT_CERT_B64: 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVLVENDQXBHZ0F3SUJBZ0lVZUlkbmJyTnFONGQ0eStkVTRIZmtDekZSMWRVd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0pERWlNQ0FHQTFVRUF3d1pRa3NnY0dsc2IzUWdjbVZqYjNabGNtVmtJSEpsYzNWc2REQWVGdzB5TmpFeQpNamt3TVRFMk1EUmFGdzB5TmpFeU16QXdNVEUyTURSYU1DUXhJakFnQmdOVkJBTU1HVUpMSUhCcGJHOTBJSEpsClkyOTJaWEpsWkNCeVpYTjFiSFF3Z2dHaU1BMEdDU3FHU0liM0RRRUJBUVVBQTRJQmp3QXdnZ0dLQW9JQmdRQ3YKSmRNWGd6LzR4am5uYzN2UlVkdC9pcHhuK1NlakRmQk9kb1dwNktIWjlIZGxZc25vaWRNYXZZSTgxK3VraTBaRwo3RUMxM0w2L0xzUEh4T3VidVpRK3Z3QnhQQUE3aTVDSENicjFvR1BpK2JNVUFPT2VsTEtMdmllOTdYSVdjK1pCClR2WGdMb3ZlR09Vb0FROGhJeVluK2d3NW4xS20rTlpBS2pWa1UrZkx4UkVZNTFoS2ZxL3Z4UitlZjlJUE43SnQKY0FyUWNkZ1BObEdPditOcFpTMzhxYVNOYWZ3UFRRZHFwZEp4ZGFUeVJBZkpZQ2Npc1ZHYnBTSGlpQWRiclJLTApsc29JQnVzUGx0N2tkaDRGTCttY3NKcGM5K2tHRW9HSnM3WTI3dXNTNldQaDRVUVo1VFJuSlBDNTRXcnZPMlFyCnZudE9EU2d2YXE5WGttdFpua3hGUXVMazFKajU2dHNuVXRucDJySzZrRjBVR1lVQ3d0UmRDVHo3Z1BDZUJLSGUKaktLVE82dHJDb2JNOUNWSGkwZDI5U1R4TXQ4VzlLRUxVeUwrNmZTeFhCRXZPSGpmeFUzNlpab0kwanpoZGtZOQpabjMyRjdGYldhRXZUdDA0SjVpcnQ3UmF2b1ZXZHlHUVNZaDR2QVV2QVJncU81MDFMTmlSd2prVm50a2l1cDBDCkF3RUFBYU5UTUZFd0hRWURWUjBPQkJZRUZHd3dxQWtoWVJNREpxVGZ0eFpxa3VQejBOYitNQjhHQTFVZEl3UVkKTUJhQUZHd3dxQWtoWVJNREpxVGZ0eFpxa3VQejBOYitNQThHQTFVZEV3RUIvd1FGTUFNQkFmOHdEUVlKS29aSQpodmNOQVFFTEJRQURnZ0dCQURRVmVOTFVIc0FNV2tmaVV0cEhzaFNmemQ1M3BKV1B5Y1ZLN3hZUm5aRm9yZisxCjFZcVZvR0p0T1Ziai9STnM1U1Q4QWtoN0NvOE1jVkVCdm9BRjhkZDdRS3IrdFhVNlhmeFdNYTZoQ2o0WnZvdmIKT2R4alZUaXVHNFRMTFBEVHYvdEpPNXk1VkYxSVdZRHdvYXl0ODVnQWtYVG5kYWVtRVA5N0hZcS9xd0ZqYjByWgpWYnRlMHdicjVuOXVnbFBqUzk5TFBQazZrbGo0b3gzcWEzYmRPQzJCMWJPRXNBTFRDZ2NZU1poMStDTVdqM3VqCmppOW1zaVpBUkdVQ2wyTkVyUHF6NTF4cXROOHpnVzJaR2kvVmRFL2Z5RlNBU3pOUlprVjZDbkFReTM3RG4vNGUKZEJ2TGVFZTBMRGdOZ09lVDBVU1dTbWtMUkt4Q3lsOUFRbEZGWkR5UjJ1ZWtKaWtsL1dhYzRKY1pKcXRaUmNGegpsU0VWUFp6YkFYZDZ1NENnZ0QrWkcvUEMwcTFIZ1hRNEZ4c2MwamZOUXNBTFBTTWl4ZDRSNERTSG5pMmw4bFBUCnJldDlrYlpreGhHcGVFMkpIZ0ZSbFRyQUFSNHFTUlE0elV6WFk3bnNDV0dlMWFZcVcxQnhiNWhqZ0tySnVMdk8KcmhSY3Rab1pCbzdyVW90a1FBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo='
+          QA_RECIPIENT_CERT_SHA256: '0f8a862a05ed40fb7a6573270e4000232e2f5b9a2f4b052429cf012590fbe7db'
+        run: |
+          set -euo pipefail
+          set +x
+          # Do not execute arbitrary source checkout or PR contents.
+          [[ "$GITHUB_REPOSITORY" == 'kadhino88-oss/BK-AI-WORKERS' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/jarvis/bk-vps-ollama-postflight-20261229' ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_ACTOR" == kadhino88-oss ]]
+          [[ -n "${SSH_KEY:-}" && -n "${KNOWN_HOSTS:-}" ]]
+          [[ "${HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]]
+          [[ "${SSH_USER:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]{0,31}$ ]]
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          # Validate recipient before using the SSH credential.
+          [[ "$QA_RECIPIENT_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          printf '%s' "$QA_RECIPIENT_CERT_B64" | base64 -d > "$d/recipient.pem" 2>/dev/null
+          [[ "$(sha256sum "$d/recipient.pem" | cut -d' ' -f1)" == "$QA_RECIPIENT_CERT_SHA256" ]] || exit 1
+          openssl x509 -in "$d/recipient.pem" -noout -checkend 3600 >/dev/null 2>&1 || exit 1
+          # No network lookup: existing attested key must match the exact target.
+          ssh-keygen -F "$HOST" -f "$d/known_hosts" > /dev/null 2>&1 || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          if ! readout="$(ssh -F /dev/null -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o IdentitiesOnly=yes -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no -o ClearAllForwardings=yes \
+            -o PermitLocalCommand=no -o ConnectTimeout=8 -i "$d/key" \
+            "$SSH_USER@$HOST" 'bash -s' 2>/dev/null <<'REMOTE'
+          set -euo pipefail
+          dir="$HOME/bk-ollama-pilot-20261229"
+          project=bk-ai-workers-local
+          health=0; composeok=0; backupok=0; seed=0; seedstop=0; engine=0; enginestop=0; oom=0; limits=0; network=0; cloud=0; answer=0; pt=0; et=0; portcount=0; memory=0; disk=0
+          if curl -fsS --noproxy '*' --max-time 4 http://127.0.0.1:8787/api/health 2>/dev/null | python3 -c 'import json,sys; assert json.load(sys.stdin).get("ok") is True'; then health=1; fi
+          memory="$(awk '/^MemAvailable:/{print $2;exit}' /proc/meminfo)"
+          disk="$(df -Pk "$(docker info --format '{{.DockerRootDir}}')" | awk 'NR==2{print $4}')"
+          if [[ -d "$dir" && ! -L "$dir" ]]; then
+           if [[ -f "$dir/docker-compose.ollama.original.yml" && ! -L "$dir/docker-compose.ollama.original.yml" ]] && [[ "$(sha256sum "$dir/docker-compose.ollama.original.yml" | cut -d' ' -f1)" == f9e6de64eb05b07f939a8ec36b3edcea2c85074397d5bf1bd838e2ab9c8e5667 ]]; then
+            backupok=1
+            if [[ -f "$dir/docker-compose.ollama.yml" && ! -L "$dir/docker-compose.ollama.yml" ]] && python3 -c 'import pathlib,sys; a=pathlib.Path(sys.argv[1]).read_text(); b=pathlib.Path(sys.argv[2]).read_text(); assert a.replace("a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67","6467b5fd1dd41b31569d53f7286b0db4250515449471171370b38a96ba2216fc")==b' "$dir/docker-compose.ollama.original.yml" "$dir/docker-compose.ollama.yml"; then composeok=1; fi
+           fi
+           if [[ -f "$dir/answer.txt" && ! -L "$dir/answer.txt" && -f "$dir/stats.txt" && ! -L "$dir/stats.txt" ]]; then
+            if a="$(python3 -c 'import pathlib,re,sys
+          def tx(p):
+           with open(p,"rb") as f: b=f.read(131073)
+           assert len(b)<=131072
+           return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]","",b.decode("utf-8",errors="replace")).replace("\r","")
+          a=tx(sys.argv[1]).strip(); s=tx(sys.argv[2]); p=re.search(r"(?m)^prompt eval count:\s*(\d+)",s); e=re.search(r"(?m)^eval count:\s*(\d+)",s)
+          print(int(a=="42"),int(p[1]) if p else 0,int(e[1]) if e else 0)' "$dir/answer.txt" "$dir/stats.txt" 2>/dev/null)"; then read -r answer pt et <<<"$a"; fi
+           fi
+          fi
+          sid="$(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter 'label=com.docker.compose.service=ollama-seed')"
+          if [[ "$sid" =~ ^[a-f0-9]{12,64}$ ]]; then seed=1; [[ "$(docker inspect --format '{{.State.Running}}' "$sid")" == false ]] && seedstop=1; fi
+          rid="$(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter 'label=com.docker.compose.service=ollama')"
+          if [[ "$rid" =~ ^[a-f0-9]{12,64}$ ]]; then
+           engine=1
+           [[ "$(docker inspect --format '{{.State.Running}}' "$rid")" == false ]] && enginestop=1
+           [[ "$(docker inspect --format '{{.State.OOMKilled}}' "$rid")" == true ]] && oom=1
+           l="$(docker inspect --format '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}} {{.HostConfig.NetworkMode}}' "$rid")"
+           [[ "$l" == '1342177280 1342177280 1000000000 128 bk-ai-workers-local-inference' ]] && limits=1
+           [[ "$(docker network inspect --format '{{.Internal}}' bk-ai-workers-local-inference)" == true ]] && network=1
+           if docker logs --tail 200 "$rid" 2>&1 | grep -i 'Ollama cloud disabled: true' >/dev/null; then cloud=1; fi
+          fi
+          portcount="$(ss -H -ltn | awk '$4 ~ /:11434$/{n++} END{print n+0}')"
+          printf 'BKPF1:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s\n' "$health" "$composeok" "$backupok" "$seed" "$seedstop" "$engine" "$enginestop" "$oom" "$limits" "$network" "$cloud" "$answer" "$pt" "$et" "$portcount" "$memory" "$disk"
+          REMOTE
+          )"; then
+            echo 'TRANSPORT_NOT_ESTABLISHED'
+            exit 1
+          fi
+          # Any unexpected data is discarded, not echoed, and not encrypted.
+          [[ "$readout" =~ ^BKPF1:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,12}$ ]] || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          # Encrypt before saving anything: CMS AES-256-GCM and certificate RSA-OAEP SHA256.
+          printf '%s\n' "$readout" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$d/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/bk-vps-ollama-postflight.cms" 2>/dev/null
+          unset readout
+          test -s "$RUNNER_TEMP/bk-vps-ollama-postflight.cms"
+          echo 'TRANSPORT_RESULT_ENCRYPTED'
+      - name: Upload encrypted envelope only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bk-vps-ollama-postflight-envelope
+          path: ${{ runner.temp }}/bk-vps-ollama-postflight.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
