@@ -1,0 +1,96 @@
+name: BK SEOYA isolated public website read (encrypted result)
+# Owner-approved single isolated SEOYA mission; no production mutation.
+on:
+  push:
+    branches: [jarvis/bk-seoya-public-read-20261229]
+    paths: ['.github/workflows/bk-seoya-public-read.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-seoya-public-read-20261229' && github.run_attempt == 1 && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: bk-seoya-public-read
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact source, parser and guards offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = dc6297945dccd9439b57a8a65f08645b8e152c94
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD | sort)" = "$(printf '%s\n' .github/workflows/bk-seoya-public-read.yml qa/seoya/seoya_route.py qa/seoya/seoya_local_decision.py qa/seoya/seoya_broker.py qa/seoya/test_guards.py qa/seoya/seoya-remote-candidate-proof.sh | sort)"
+          printf '%s  %s\n' 602450029e8aaebb017cf03031f039cf25ac2ac0a7a7128f08cbad9b2ab16e78 qa/seoya/seoya_route.py | sha256sum -c -
+          printf '%s  %s\n' 03fd45cf76060690d741884f20c5c63bf3a58d22acaee8082de00106d7d2f4a4 qa/seoya/seoya_local_decision.py | sha256sum -c -
+          printf '%s  %s\n' 42bf0884403a8a8cc87cbdd384037ae56d524c4620bc803e01b21a5d52c92a72 qa/seoya/seoya_broker.py | sha256sum -c -
+          printf '%s  %s\n' 65c758f4a4f8708f11d28c2b981cc927c5191a0e3c2d1220483ffdb92913ea86 qa/seoya/test_guards.py | sha256sum -c -
+          printf '%s  %s\n' 517de57caa5f85918c76d140d865b437ce0fba1b269c481ec46c761cb0a0be82 qa/seoya/seoya-remote-candidate-proof.sh | sha256sum -c -
+          cd qa/seoya
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v test_guards
+          bash -n seoya-remote-candidate-proof.sh
+          cp seoya-remote-candidate-proof.sh "$RUNNER_TEMP/bk-seoya-public-read-remote.sh"
+      - name: Validate pinned SSH target and run single bounded pilot
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
+          # Public certificate only; owner keeps ephemeral private key off GitHub.
+          QA_RECIPIENT_CERT_B64: 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVOekNDQXArZ0F3SUJBZ0lVWjlrUDZ4dm1PK25ON2tXaUxkUHpVTVZyNHR3d0RRWUpLb1pJaHZjTkFRRUwKQlFBd0t6RXBNQ2NHQTFVRUF3d2dRa3NnVTBWUFdVRWdjSFZpYkdsaklISmxZV1FnVVVFZ01qQXlOakV5TWprdwpIaGNOTWpZeE1qSTVNVFF3TURNMVdoY05Nall4TWpNeE1UUXdNRE0xV2pBck1Ta3dKd1lEVlFRRERDQkNTeUJUClJVOVpRU0J3ZFdKc2FXTWdjbVZoWkNCUlFTQXlNREkyTVRJeU9UQ0NBYUl3RFFZSktvWklodmNOQVFFQkJRQUQKZ2dHUEFEQ0NBWW9DZ2dHQkFNbjQxUVpkdTVxMzRwN0NrL0FNMjM5ODBhTndFVzAwaEZRVTFpVFBrMFBBemtJSQp5M3NmRFd5RXhySC9WcVI2bnA5WWJIVnZhS1RrS3lJVHdqQ3dqS1ZyT2pEdTUwTVlzbEpKNXNkNkZ2Q1FUTDllCnpSZ3NyYTRoeUc4WEpOQWIxclk0UWRVS2JiTXl3aDAzUG9vV05ORzRrSk91QjJ0MUFFS3E3K211WmQwYmhEWU8KTktNN2kvL25URUN6TklsVnBVUmw3TTNWZHNqQXdTY210cUs5OTlOTmNiRFFWaU15RlVpNmdRVHc3SXRxS2NNbQpoeXA3TkR6WExpOEVGV1JLNDlJdXcxeCtrUmtQNXdiRWlXTi9JbXo5TEppQzZBaDg5ZHYrU2FoTGdMYVJ4TUltCkhZWkx2TURaV0gwcEI1NmRLYUQ1UEc1R0U0bWY5eEV5NjlEV0hLZWhxRGI5UlgvOVpLdVY5TGxhTi9EMnZZak0KSVB6dkRFcTZnaUg4aWp2ajR0OUxHaklhSVdQQ1RsVy9JUDBxV3dpQmtIcFhNbU5nV0lJb3FlYmpCODJPbE1JaQp0ZmtVMnc4M3BNVXN0U2p2eXNOckF4S1o3OGhYbnBtNjBBZCtkMzJSRUo0SmFXMTFGWGtUWFl4RlJmREIzVWVWCjl5TjIyNitvTDJOT2tqNkkyUUlEQVFBQm8xTXdVVEFkQmdOVkhRNEVGZ1FVbTU0SDJub09QZWxyYitoelVNR2gKa1FJRUFBY3dId1lEVlIwakJCZ3dGb0FVbTU0SDJub09QZWxyYitoelVNR2hrUUlFQUFjd0R3WURWUjBUQVFILwpCQVV3QXdFQi96QU5CZ2txaGtpRzl3MEJBUXNGQUFPQ0FZRUF1bGo3ajRVQzhIOEJzL1gxdXFMb0FYazhua3JsCitqQVExK1ZpMDIrU0hoWm1Qclk0Z2JVeDUrbzhQaEhXOEFGT2FiMjJhTGQybGNyQWxwakxPOHRrcUJkTWVBaUUKMnpHam1IcTF6SGVIUmE3UGNaQjF2MHdPVjFaTHNZZm5BTnZrbVhzbnZmSE52L1hXMUVlTUFPQVJRNDgwenRYbAozdXBuMTNGc1ZFck5EM0RacWFmVHVLSy84M0ZPejRBZGtweWsvak5XdERiTFIvYStnU2h1dTNUeE0wSms3SGVGClAvMzNkUzgxZmRHMTZPb3MweUFGb1VsUkF1bkdyaDcwWi9oZTlmb2RsUExmazc4THJhMzhuREZmRU1vZ0pGaEkKWHBhKzdTVkoweFZxTzNycnE4ZEl0WHcza0Z5dHdnelR4TXlKMlh5NHRrQlZnVXJaL2ppNUlQZXFFZDJaWlJJawplakRxRW8zYzJwbWpJUGpJcVQrRjkvNUhYVU9WUTRVT0dySEZKZ3dXMnFlVzZuNzFWdGcyRmZSNmVuc1pwVGp3CjN0a1J1b0ZkbTJtZXozK080YTVKRkgvcThRRkliT005ZTgwNEo4N3JUeXNNY0VuWXU1L01ucloxMlp1Q2MyN3EKMXRKN1JEam53R3Mwem54aDhYUml2TWZEK1dJS0RSNVNqZmdTCi0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K'
+          QA_RECIPIENT_CERT_SHA256: '140175fd164db0385630a6928a3df97cf4f0852ab98881b54ea4ceac76290e98'
+        run: |
+          set -euo pipefail
+          set +x
+          # Do not execute arbitrary source checkout or PR contents.
+          [[ "$GITHUB_REPOSITORY" == 'kadhino88-oss/BK-AI-WORKERS' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/jarvis/bk-seoya-public-read-20261229' ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_ACTOR" == kadhino88-oss && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ -n "${SSH_KEY:-}" && -n "${KNOWN_HOSTS:-}" ]]
+          [[ "${HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]]
+          [[ "${SSH_USER:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]{0,31}$ ]]
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          # Validate recipient before using the SSH credential.
+          [[ "$QA_RECIPIENT_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          printf '%s' "$QA_RECIPIENT_CERT_B64" | base64 -d > "$d/recipient.pem" 2>/dev/null
+          [[ "$(sha256sum "$d/recipient.pem" | cut -d' ' -f1)" == "$QA_RECIPIENT_CERT_SHA256" ]] || exit 1
+          openssl x509 -in "$d/recipient.pem" -noout -checkend 3600 >/dev/null 2>&1 || exit 1
+          # No network lookup: existing attested key must match the exact target.
+          ssh-keygen -F "$HOST" -f "$d/known_hosts" > /dev/null 2>&1 || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          if ! readout="$(ssh -F /dev/null -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o IdentitiesOnly=yes -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no -o ClearAllForwardings=yes \
+            -o PermitLocalCommand=no -o ProxyCommand=none -o ProxyJump=none -o ConnectTimeout=8 -i "$d/key" \
+            "$SSH_USER@$HOST" 'timeout --signal=TERM --kill-after=30s 900 env BK_SEOYA_APPROVED=YES_ONE_PUBLIC_GET bash -s' < "$RUNNER_TEMP/bk-seoya-public-read-remote.sh" 2>/dev/null)"; then
+            echo 'TRANSPORT_NOT_ESTABLISHED'
+            exit 1
+          fi
+          # Any unexpected data is discarded, not echoed, and not encrypted.
+          [[ ${#readout} -le 88000 && "$readout" =~ ^BKSEO1:[0-7]:[01]:[01]:[01]:[01]:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,6}:[0-9]{1,6}:[0-9]{1,6}:[0-9]{1,6}:[01]:[0-9]{1,8}:[0-9]{1,8}:[01]:([-]|[A-Za-z0-9+/=]+)$ ]] || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          # Encrypt before saving anything: CMS AES-256-GCM and certificate RSA-OAEP SHA256.
+          printf '%s\n' "$readout" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$d/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/bk-seoya-public-read.cms" 2>/dev/null
+          unset readout
+          test -s "$RUNNER_TEMP/bk-seoya-public-read.cms"
+          echo 'TRANSPORT_RESULT_ENCRYPTED'
+      - name: Upload encrypted envelope only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bk-seoya-public-read-envelope
+          path: ${{ runner.temp }}/bk-seoya-public-read.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
