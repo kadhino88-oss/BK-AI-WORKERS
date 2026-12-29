@@ -1,0 +1,90 @@
+name: BK Alex isolated deterministic tool pilot (encrypted result)
+# Owner-approved single isolated Alex mission; no production mutation.
+on:
+  push:
+    branches: [jarvis/bk-alex-phase-b-20261229]
+    paths: ['.github/workflows/bk-alex-phase-b.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-alex-phase-b-20261229' && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: bk-alex-phase-b
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact source and pack only approved tracked core
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = dc6297945dccd9439b57a8a65f08645b8e152c94
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD | sort)" = "$(printf '%s\n' .github/workflows/bk-alex-phase-b.yml qa/alex/phase-b-pack.py qa/alex/phase-b-remote-template.sh | sort)"
+          printf '%s  %s\n' c96bf2dc3beb94bfe46c3e80ffa204789dd1d17953de1c823a25bcebad8d7772 qa/alex/phase-b-pack.py 3fb187386f5d9b693d5311fb72d9ce5310bfbf6ea180bd611c7cf02b4dc2cb09 qa/alex/phase-b-remote-template.sh | sha256sum -c -
+          python3 qa/alex/phase-b-pack.py . qa/alex/phase-b-remote-template.sh "$RUNNER_TEMP/bk-alex-phase-b-remote.sh"
+          bash -n "$RUNNER_TEMP/bk-alex-phase-b-remote.sh"
+      - name: Validate pinned SSH target and run single bounded pilot
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
+          # Public certificate only; owner keeps ephemeral private key off GitHub.
+          QA_RECIPIENT_CERT_B64: 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVNVENDQXBtZ0F3SUJBZ0lVWHVDSzdiOWV6akdneW1EbUp3ZXJZRHAvZlJRd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0tERW1NQ1FHQTFVRUF3d2RRa3NnUVd4bGVDQnBjMjlzWVhSbFpDQlJRU0J5WldOcGNHbGxiblF3SGhjTgpNall4TWpJNU1EZ3lNREV6V2hjTk1qWXhNak14TURneU1ERXpXakFvTVNZd0pBWURWUVFEREIxQ1N5QkJiR1Y0CklHbHpiMnhoZEdWa0lGRkJJSEpsWTJsd2FXVnVkRENDQWFJd0RRWUpLb1pJaHZjTkFRRUJCUUFEZ2dHUEFEQ0MKQVlvQ2dnR0JBS3Uyait0dms5NXhzOFNuZWJzcUQ4S2tvb05UYjI4SCt0UDFqVkp5QUIxNXhEY3Noa05VcEJnOApmRGFaREYydVc5L2k4ampvQytRQmYzekk1YXZpN25UUEhWUk52dys1ejJOU2N3aHlWSk0xa0FYNUhIY0xzTXNSCnJTY2JKM1RSa3o2K3JPb3BwN1hrV2ZUVE5uSjhUek5CbGJXY3FrVkQrNlRDUjlsa2pldittQzE5U2ZyVGRmVjcKNmtyN1AzQTkxUy85TVVQenBTZTltQzN3UGdsay84ZzMvZDV3QTQwczJJL2F3SWVLYjIxRzh3ZTN2YlZUYldZUQptam5iaWdpYmFzV0Q5bWU5clVOK3BMRndGSGNBK1k2Ryttb0ZNbVpyZS9Kazd5b2dobzlYUUJ0c2hpcTFUZ242CjVUSzRUNWRNdWRGajQzVmtSby9mdCtRMDJZT0V0ZFR2bHk2UGJKMzljUGRIS0NuTWtuVFM1ejNFMlJTNkhIMmkKSm02ZG5lRjM3VFU2RjNGSDhjcUxOalU0NjZlTGw5eEMxS0tNVmtSV0VxTWErZ0o5NFcyMmNZWEpIYkYrNnkxKwpsWnNzVnlhMkdYLzFITkh4ZDUvQzU1QXpXNENNY01tdUEzb0tVVWYyRmFaaEpHQ090SXkrVDZrTlBHQXpkbVp3CmFTNkMreVVxK3dJREFRQUJvMU13VVRBZEJnTlZIUTRFRmdRVXBmTXo5UDVtZVlqR1hHUkRwYzFBSUdzUVpuWXcKSHdZRFZSMGpCQmd3Rm9BVXBmTXo5UDVtZVlqR1hHUkRwYzFBSUdzUVpuWXdEd1lEVlIwVEFRSC9CQVV3QXdFQgovekFOQmdrcWhraUc5dzBCQVFzRkFBT0NBWUVBRUlib3JkUzBuWk41TWQvS2VJTzBkVEc4R3llazRNZzRnaG8zCmRlTUxLYkFzYjNITStsMmRFRlM2bzR1cmdsUFdWVTRpTnY4bU9RSlZ1eTQzRjI3V3hwcEFRNTI3cThKNFhadjUKVThFUVFLZE16S0NyeVFyTWRVZ1VsSGRNMCtORi9ITFRmRmQycWFheGlhazVUZ1VWa0lMN0NlQVV4dzBQWGJZUgpyRmQzeW8yQ25DOGtja1NlRXIxdG51bEE2bDhsbEI2SEJnMFQxdWRjS01KTUo5U1BJckEwK0kzNWNIUHpVU3pjCm9sc3pqVmh6SlBFaDh1TlV6Zk16MXJkOHk1Mk9NZWJBa0NJREtVODJ1di9xa3p0d09Dc2lWdHE0QjdrZmVZZ28KbUIxUi9yOXZ3elIrSmpXWGNmaVZSTDllSmdJYi9HaVozR0h1djdxSXVMTEhBa3BMWGlYTGNtT0V5UEJGRjZ4Kwp6alJyd3hsVUdVWEZrRlErQzlXUVRFTDluNy8rTkNURGdRMHNIbVBHWFRsMXNiczRVNDdxc1VHMUw2ZDd4TUY2CjFvSitkRVFONm8xdWZ6OGJHWXd0SjFMQUJuU2dzYzZuRUVMaVpPT3paMFI5OEdhM2prQUtCK0RsekJ4bTUwY0wKZE5nVk5Tc3czYVVTakJQcitRWm5Mb3JSWDhpOQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg=='
+          QA_RECIPIENT_CERT_SHA256: '3cd88778c7c9c1da616477ed5baec33ae8d7b88bd9010a5f7b0aad96c347a501'
+        run: |
+          set -euo pipefail
+          set +x
+          # Do not execute arbitrary source checkout or PR contents.
+          [[ "$GITHUB_REPOSITORY" == 'kadhino88-oss/BK-AI-WORKERS' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/jarvis/bk-alex-phase-b-20261229' ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_ACTOR" == kadhino88-oss ]]
+          [[ -n "${SSH_KEY:-}" && -n "${KNOWN_HOSTS:-}" ]]
+          [[ "${HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]]
+          [[ "${SSH_USER:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]{0,31}$ ]]
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          # Validate recipient before using the SSH credential.
+          [[ "$QA_RECIPIENT_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          printf '%s' "$QA_RECIPIENT_CERT_B64" | base64 -d > "$d/recipient.pem" 2>/dev/null
+          [[ "$(sha256sum "$d/recipient.pem" | cut -d' ' -f1)" == "$QA_RECIPIENT_CERT_SHA256" ]] || exit 1
+          openssl x509 -in "$d/recipient.pem" -noout -checkend 3600 >/dev/null 2>&1 || exit 1
+          # No network lookup: existing attested key must match the exact target.
+          ssh-keygen -F "$HOST" -f "$d/known_hosts" > /dev/null 2>&1 || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          if ! readout="$(ssh -F /dev/null -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o IdentitiesOnly=yes -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no -o ClearAllForwardings=yes \
+            -o PermitLocalCommand=no -o ProxyCommand=none -o ProxyJump=none -o ConnectTimeout=8 -i "$d/key" \
+            "$SSH_USER@$HOST" 'timeout --signal=TERM --kill-after=30s 900 bash -s' < "$RUNNER_TEMP/bk-alex-phase-b-remote.sh" 2>/dev/null)"; then
+            echo 'TRANSPORT_NOT_ESTABLISHED'
+            exit 1
+          fi
+          # Any unexpected data is discarded, not echoed, and not encrypted.
+          [[ "$readout" =~ ^BKAX1:[0-7]:[01]:[01]:[01]:[01]:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,6}:[0-9]{1,6}:[0-9]{1,6}:[0-9]{1,6}:[01]:[0-9]{1,8}:[0-9]{1,8}$ ]] || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          # Encrypt before saving anything: CMS AES-256-GCM and certificate RSA-OAEP SHA256.
+          printf '%s\n' "$readout" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$d/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/bk-alex-phase-b.cms" 2>/dev/null
+          unset readout
+          test -s "$RUNNER_TEMP/bk-alex-phase-b.cms"
+          echo 'TRANSPORT_RESULT_ENCRYPTED'
+      - name: Upload encrypted envelope only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bk-alex-phase-b-envelope
+          path: ${{ runner.temp }}/bk-alex-phase-b.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
