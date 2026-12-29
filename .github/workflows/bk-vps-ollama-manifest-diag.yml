@@ -1,0 +1,101 @@
+name: BK Ollama local manifest metadata (encrypted result)
+# Candidate only: requires explicit owner approval for a public GitHub run.
+on:
+  push:
+    branches: [jarvis/bk-vps-ollama-manifest-diag-20261229]
+    paths: ['.github/workflows/bk-vps-ollama-manifest-diag.yml']
+permissions: {}
+jobs:
+  preflight:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-vps-ollama-manifest-diag-20261229' && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    concurrency:
+      group: bk-vps-ollama-manifest-diag
+      cancel-in-progress: false
+    steps:
+      - name: Validate pinned SSH target and inspect only public model metadata (read only)
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
+          # Public certificate only; owner keeps ephemeral private key off GitHub.
+          QA_RECIPIENT_CERT_B64: 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVMVENDQXBXZ0F3SUJBZ0lVUkFHMU1LWFJTUndmL2lUdEpmbEJSLzIyZm0wd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0pqRWtNQ0lHQTFVRUF3d2JRa3NnY0dsc2IzUWdiV0Z1YVdabGMzUWdaR2xoWjI1dmMybHpNQjRYRFRJMgpNVEl5T1RBeE1EYzFNbG9YRFRJMk1USXpNREF4TURjMU1sb3dKakVrTUNJR0ExVUVBd3diUWtzZ2NHbHNiM1FnCmJXRnVhV1psYzNRZ1pHbGhaMjV2YzJsek1JSUJvakFOQmdrcWhraUc5dzBCQVFFRkFBT0NBWThBTUlJQmlnS0MKQVlFQTBCYkhPRXpXWEFsZnc4aDFidXJJenRlMVhSaDZELzhnU1I4cnliTGNBbUZCS0s1REpaN0FWQlNNWTlndwpHWm5SWkNCcjVSbmVMMkh5WFdDajFFQ3dyM2E5dkFQbitQRDdnVG9tQVUwakwzMXZOSjMrcjRHaFNCU0ZoV2ZjCkhQSjRJN1ZnbSs1U2plMVdCaEltVW9DZzBZVzhCeldUcVhzWUtlZFVtZUg2eVAvWWlIcVg1b3hzUGNaNjhxMXcKdlo0WXBYSCt2SDA4dUtpUmY5dXU5SFhOYTdsdUpwbzdnNWxSQ1I0Tlg3MVlXYTRWRnJrODFyN2drOTdXWE1XVwpaSmtzT1VpQm1XYTRtVlFJYkE3RCtIQlhDcDRhV1gyVmlBQWtWclIyRExvc01ncnk0ejlGOTB0eVM1ZFB1MmkvClVzTmVxeFRBN0VRaHFDWHgwcXBBUDdPdWJONGFyWENPaEJYeE12Nm1GYlFrWVFHYllHbUpoanNTM1pWanNFekcKTG1PNURud1VDUjVVa3NuNHF5RkpvVFdIRlZtWGRTcFRUaElFMkRlS0pYY1NLcFlsbUF0NFBiMVZCSkR6b1dSSgpEZnZZRWdocjcxbTRONWpYVnFqc2U1QlpuRmRxcUg2eU1sRmNQWHdxc0pXK1phREV2YnROdEFHS2lVT0xpLzVGCjB1c0RBZ01CQUFHalV6QlJNQjBHQTFVZERnUVdCQlNZY3JyVklhcTJJSUFKeFAvNG0xeldKZVdOU2pBZkJnTlYKSFNNRUdEQVdnQlNZY3JyVklhcTJJSUFKeFAvNG0xeldKZVdOU2pBUEJnTlZIUk1CQWY4RUJUQURBUUgvTUEwRwpDU3FHU0liM0RRRUJDd1VBQTRJQmdRQWF4eWN3L3BvTC9uWi9zdHhhRC9JdXo1QXd6ZncyTGtUM2I3WU9mYTJZCmU1WnNteS85eXpNdmNwZk85eUxzUzcxMENlOE5lT0xPOFU2cTBxaW1qL1BLL012enVZS09oQTlrK1BnYVdRejUKTzY3SUFxbFQzWDVLejA4Wnp6d3JIamJlM01wcXc4eWZjRmU2QnpEUkY0VytiR0sxTlliZU40Tk5jZmYyeDUyOQpDMHRYcXBWa3oyR3UyR0l6TXpiV0QyejRIKzZsRmpUbTFmTkgwejRQcmVXQ0ZBczlJY2d4bjZuWHJsOS96MnZ6Cmh6aUtMMjNoVWpTczgzbmVjUTRackYzVE4zU1VRRVZHOHVPbkoyZDNHVUVZRmgyYnB6em1KYjZYMTFScUdPa1MKRlZOUzZ6Wk1xd3NlcXFXRWViU0NSU0JWdml5Sy9HUmdmelFiWHlvcTk4a1ZGRU8zYXR6dDFTTlRiWmEzeW8xbQpxUEVmcVcvTk84Sm9YQW0yTU1vY1MrdGlqZWp3aGV4cXg1WnViUjhmelU2Q3ZxUUd5YU1FZUpGVzJXQ3A4d3d4CktpV01IWlNKM2N3Rmp5R0k5UUsvblBsUkV4dFlYYTQ2Q1Qva1FENDQwclBCZnJ1bWRFOGNHcXB0emtEbWM3MkgKMkJzVlpSdjU3eUJzODJ4TnB5ZTJHVTg9Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K'
+          QA_RECIPIENT_CERT_SHA256: '7b2300997035a518823544f91c97ead27d9e4bc14ba83c2894c99eafa6bb1dff'
+        run: |
+          set -euo pipefail
+          set +x
+          # Do not execute arbitrary source checkout or PR contents.
+          [[ "$GITHUB_REPOSITORY" == 'kadhino88-oss/BK-AI-WORKERS' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/jarvis/bk-vps-ollama-manifest-diag-20261229' ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_ACTOR" == kadhino88-oss ]]
+          [[ -n "${SSH_KEY:-}" && -n "${KNOWN_HOSTS:-}" ]]
+          [[ "${HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]]
+          [[ "${SSH_USER:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]{0,31}$ ]]
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          # Validate recipient before using the SSH credential.
+          [[ "$QA_RECIPIENT_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          printf '%s' "$QA_RECIPIENT_CERT_B64" | base64 -d > "$d/recipient.pem" 2>/dev/null
+          [[ "$(sha256sum "$d/recipient.pem" | cut -d' ' -f1)" == "$QA_RECIPIENT_CERT_SHA256" ]] || exit 1
+          openssl x509 -in "$d/recipient.pem" -noout -checkend 3600 >/dev/null 2>&1 || exit 1
+          # No network lookup: existing attested key must match the exact target.
+          ssh-keygen -F "$HOST" -f "$d/known_hosts" > /dev/null 2>&1 || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          if ! readout="$(ssh -F /dev/null -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o IdentitiesOnly=yes -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no -o ClearAllForwardings=yes \
+            -o PermitLocalCommand=no -o ConnectTimeout=8 -i "$d/key" \
+            "$SSH_USER@$HOST" 'bash -s' 2>/dev/null <<'REMOTE'
+          set -euo pipefail
+          sid="$(docker ps -aq --filter 'label=com.docker.compose.project=bk-ai-workers-local' --filter 'label=com.docker.compose.service=ollama-seed')"
+          [[ "$sid" =~ ^[a-f0-9]{12,64}$ ]]
+          [[ "$(docker inspect --format '{{.State.Running}}' "$sid")" == false ]]
+          [[ "$(docker inspect --format '{{.Config.Image}}' "$sid")" == 'ollama/ollama@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5' ]]
+          docker cp "$sid:/root/.ollama/models/manifests/registry.ollama.ai/library/qwen2.5/0.5b" - 2>/dev/null | tar -xO | python3 -c 'import hashlib,sys,json,re,base64
+          b=sys.stdin.buffer.read(65537); assert 0<len(b)<=65536
+          d=json.loads(b); assert isinstance(d,dict)
+          def safe_keys(o):
+           assert len(o)<=12 and all(re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,40}",k) for k in o)
+           return sorted(o)
+          def item(o):
+           assert isinstance(o,dict)
+           t=o.get("mediaType",""); g=o.get("digest",""); n=o.get("size",None)
+           assert re.fullmatch(r"[A-Za-z0-9./+-]{0,120}",t)
+           assert re.fullmatch(r"sha256:[a-f0-9]{64}",g)
+           assert isinstance(n,int) and 0<=n<2000000000
+           return {"keys":safe_keys(o),"mediaType":t,"digest":g,"size":n}
+          t=d.get("mediaType",""); assert re.fullmatch(r"[A-Za-z0-9./+-]{0,120}",t)
+          v=d.get("schemaVersion"); assert isinstance(v,int) and 0<=v<10
+          assert isinstance(d.get("layers"),list) and len(d["layers"])<=10
+          out={"raw_sha":hashlib.sha256(b).hexdigest(),"keys":safe_keys(d),"schemaVersion":v,"mediaType":t,"config":item(d["config"]),"layers":[item(o) for o in d["layers"]]}
+          print("BKMF1:"+base64.b64encode(json.dumps(out,separators=(",",":")).encode()).decode())'
+          REMOTE
+          )"; then
+            echo 'TRANSPORT_NOT_ESTABLISHED'
+            exit 1
+          fi
+          # Any unexpected data is discarded, not echoed, and not encrypted.
+          [[ "$readout" =~ ^BKMF1:[A-Za-z0-9+/=]{100,10000}$ ]] || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          # Encrypt before saving anything: CMS AES-256-GCM and certificate RSA-OAEP SHA256.
+          printf '%s\n' "$readout" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$d/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/bk-vps-ollama-manifest-diag.cms" 2>/dev/null
+          unset readout
+          test -s "$RUNNER_TEMP/bk-vps-ollama-manifest-diag.cms"
+          echo 'TRANSPORT_RESULT_ENCRYPTED'
+      - name: Upload encrypted envelope only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bk-vps-ollama-manifest-diag-envelope
+          path: ${{ runner.temp }}/bk-vps-ollama-manifest-diag.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
