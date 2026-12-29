@@ -1,0 +1,31 @@
+name: BK deterministic change normal-mode regression
+on:
+  push:
+    branches: [jarvis/bk-ollama-deterministic-regression-20261229]
+    paths: ['.github/workflows/bk-ollama-deterministic-regression.yml']
+permissions:
+  contents: read
+jobs:
+  normal-regression:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-ollama-deterministic-regression-20261229' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact adapter and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 9f04e2f147bd9b32c59b28b674ebc78b497e58c8
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD)" = '.github/workflows/bk-ollama-deterministic-regression.yml'
+          printf '%s  %s\n' 0eab4db7994c470b58aced89eb779510e180366c18a2d4d99a2823840564da1b core/ai/adapters/OPENAI-COMPAT-ADAPTER.ps1 cc14873e67fdd612e7a9d42bff74be8300b651b3ac11e939b7223d38c788d43d tests/test_local_only_adapter_http.py | sha256sum -c -
+          command -v pwsh
+      - name: Existing normal adapter and router regression only
+        shell: bash
+        run: |
+          set -euo pipefail
+          env -u BK_PORTFOLIO_LOCAL_ONLY python3 -B -m unittest discover -s tests/providers -p test_openai_adapter.py -v
+          env -u BK_PORTFOLIO_LOCAL_ONLY python3 -B -m unittest discover -s tests/providers -p test_router.py -v
