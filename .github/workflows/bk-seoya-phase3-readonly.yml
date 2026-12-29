@@ -1,0 +1,90 @@
+name: BK SEOYA phase3 stopped QA read-only diagnostic
+# Owner-approved single isolated SEOYA mission; no production mutation.
+on:
+  push:
+    branches: [jarvis/bk-seoya-phase3-readonly-20261229]
+    paths: ['.github/workflows/bk-seoya-phase3-readonly.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-seoya-phase3-readonly-20261229' && github.run_attempt == 1 && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: bk-seoya-phase3-readonly
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact read-only diagnostic source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = dc6297945dccd9439b57a8a65f08645b8e152c94
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD | sort)" = "$(printf '%s\n' .github/workflows/bk-seoya-phase3-readonly.yml qa/seoya-phase3-readonly/diagnostic-remote.sh | sort)"
+          printf '%s  %s\n' 2c4a4ff7a2ebbc239edd0628b4028e9d4ead1757a6f9d38cfd7bf227cb2b8435 qa/seoya-phase3-readonly/diagnostic-remote.sh | sha256sum -c -
+          bash -n qa/seoya-phase3-readonly/diagnostic-remote.sh
+          cp qa/seoya-phase3-readonly/diagnostic-remote.sh "$RUNNER_TEMP/bk-seoya-public-read-remote.sh"
+      - name: Read exact stopped QA via pinned SSH, no effect
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
+          # Public certificate only; owner keeps ephemeral private key off GitHub.
+          QA_RECIPIENT_CERT_B64: 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVRVENDQXFtZ0F3SUJBZ0lVQ0NITHBxaGxRMW5XeFQ4Q0t6T0hXTFVzWndBd0RRWUpLb1pJaHZjTkFRRUwKQlFBd01ERXVNQ3dHQTFVRUF3d2xRa3NnVTBWUFdVRWdVVUVnY0doaGMyVXpJSEpsWVdRdGIyNXNlU0F5TURJMgpNVEl5T1RBZUZ3MHlOakV5TWpreE5ETXpORGRhRncweU5qRXlNekV4TkRNek5EZGFNREF4TGpBc0JnTlZCQU1NCkpVSkxJRk5GVDFsQklGRkJJSEJvWVhObE15QnlaV0ZrTFc5dWJIa2dNakF5TmpFeU1qa3dnZ0dpTUEwR0NTcUcKU0liM0RRRUJBUVVBQTRJQmp3QXdnZ0dLQW9JQmdRQzRGc2owcUJDNHdSNUdpK25EYyt2eWZtMXM2dUMvczVMeApRdTlmL1Y3ZTRsS1VoRFNrb2RFazdodnMvOGlmUmhjQTRzNkRma25pZzJQTGViNjdxQnVKQnBXSVREcXNGc2U2CmFKZEtaOEh3QjkzaTNJeVZuTVFjendZSXVHQi9kWFVwVS9seGNCNmQ0cHZHSWhVbGpMMk4wUjNtbURncEVmenAKdlBON2MrOHU5VzNVV0hVMHMvelo5SlUrdkV0aUpuRjZUTWU3UElFS2hVTEhuejNKTEYyVDZUcTlYTThyQm9NZgoyM3RqeHlYajVjZkFHT2UvQlN5Z05OYmtCckhFYW9PL0czUjVZMXJ3d09ObDJDWHZqVURVcVJleWZOdzJmUnZsClVUMWlJNFlqaGRlT2tPQTFSUWtnc0hXa29mZWpmNzFxaW5kQkFwNjNMbVFrWC8xQ000MWxuRE9EMVhEUnVJM0IKSG5CMGQzOUNHS1RHK2Ruemd6N2JadEsrR0o2RFErZkZ6NlF0b2xWdkZnUnlsSWdiT0NWOVFncmJ5N28xTkNjSgpieG4vZWhpdG0wc2MvQnlIbHBMS0RaUkFxQTFxYlZpSnVqWkR6Q1JlYXVybHNpa3pMQ1ZuRlc1NWhKVWE1a1hzCnJjandKNmI3OFRKTmN0d2xWMUdWOVM2U1ZvdHNFNVVDQXdFQUFhTlRNRkV3SFFZRFZSME9CQllFRks2U0Z3NUoKQ0w1QXIyeUp3Q0wzQWxDUlJibFRNQjhHQTFVZEl3UVlNQmFBRks2U0Z3NUpDTDVBcjJ5SndDTDNBbENSUmJsVApNQThHQTFVZEV3RUIvd1FGTUFNQkFmOHdEUVlKS29aSWh2Y05BUUVMQlFBRGdnR0JBSjlXa3lFUEdWaXpFK0Y3CldoclpWSStmZ2N4dmFFSkprZlRHQzRMYVJBVWxtNnczaUFobytHSFQyb0FwVElRSkNCdGk5VjVzNmR2L3d1WFoKY3RzTnpFYy9PZ04vUER6NzNVRjB1cDJFY0hMeXVsNWtYYW1WcTlUU2xrYTRmNHJIQ2FsdDl6V0NYSkQ5cDN4SwpkWVQvM1ExQURsSk5wakhpclRLaUpzdTk3WFNHaFhEWjlJUXdzZGRkRVluY0dvc0cwWjZMa1pGU0VWUU0xQWFOClA4RFNhOWM2cVg2bjZvdWR0NENORlBZRUVaUFVHMVpqNVNJWmNFL2s0SVEvZ1JIV0o1ejJad0dmbkwxZ090aG8Kb2c4dGZuaGpEYWEvM1ZwOVNQd2pKaTZzSlI1MzV1bDR5WWR0Qm1JdlFlZWtOOGZsazN0MjdtbDJjdTVOMXU5bgpsaDhQdHc3bkZ4MER0WVcwUUZ1bW1LMjRCb2ZvN0NQVXRIT2szTWF5Rk9MRTF1YmdZbFBncmdFSjdTN2RqaUx1CldmRjFmb1JuYUtoV0Z3WXMvY3lGSVBhUTF3OEFpTTBiMXg1RGk3cDRSQnppbWtMWVBNZUdpS2twY0QrZHBVakkKMGExbTFaWHFVZk93Y2R4bElEZU5ZZjFrNG9UY0NrSFRCUE1jU0Y5eVJXcWRvNjBkdlE9PQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg=='
+          QA_RECIPIENT_CERT_SHA256: 'b6f0df9e8dcf8bf1f71cd11a91668f1845c0cd88902f151bfe82571610d01fb4'
+        run: |
+          set -euo pipefail
+          set +x
+          # Do not execute arbitrary source checkout or PR contents.
+          [[ "$GITHUB_REPOSITORY" == 'kadhino88-oss/BK-AI-WORKERS' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/jarvis/bk-seoya-phase3-readonly-20261229' ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_ACTOR" == kadhino88-oss && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ -n "${SSH_KEY:-}" && -n "${KNOWN_HOSTS:-}" ]]
+          [[ "${HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]]
+          [[ "${SSH_USER:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]{0,31}$ ]]
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          # Validate recipient before using the SSH credential.
+          [[ "$QA_RECIPIENT_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          printf '%s' "$QA_RECIPIENT_CERT_B64" | base64 -d > "$d/recipient.pem" 2>/dev/null
+          [[ "$(sha256sum "$d/recipient.pem" | cut -d' ' -f1)" == "$QA_RECIPIENT_CERT_SHA256" ]] || exit 1
+          openssl x509 -in "$d/recipient.pem" -noout -checkend 3600 >/dev/null 2>&1 || exit 1
+          # No network lookup: existing attested key must match the exact target.
+          ssh-keygen -F "$HOST" -f "$d/known_hosts" > /dev/null 2>&1 || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          if ! readout="$(ssh -F /dev/null -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o IdentitiesOnly=yes -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no -o ClearAllForwardings=yes \
+            -o PermitLocalCommand=no -o ProxyCommand=none -o ProxyJump=none -o ConnectTimeout=8 -i "$d/key" \
+            "$SSH_USER@$HOST" 'timeout --signal=TERM --kill-after=3s 25 env BK_SEOYA_DIAGNOSTIC_APPROVED=YES_READ_STOPPED_PROJECT_ONLY bash -s' < "$RUNNER_TEMP/bk-seoya-public-read-remote.sh" 2>/dev/null)"; then
+            echo 'TRANSPORT_NOT_ESTABLISHED'
+            exit 1
+          fi
+          # Any unexpected data is discarded, not echoed, and not encrypted.
+          [[ ${#readout} -le 6000 && "$readout" =~ ^BKSEODIAG1:[A-Za-z0-9+/=]+$ ]] || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          # Encrypt before saving anything: CMS AES-256-GCM and certificate RSA-OAEP SHA256.
+          printf '%s\n' "$readout" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$d/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/bk-seoya-phase3-readonly.cms" 2>/dev/null
+          unset readout
+          test -s "$RUNNER_TEMP/bk-seoya-phase3-readonly.cms"
+          echo 'TRANSPORT_RESULT_ENCRYPTED'
+      - name: Upload encrypted envelope only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bk-seoya-phase3-readonly-envelope
+          path: ${{ runner.temp }}/bk-seoya-phase3-readonly.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
