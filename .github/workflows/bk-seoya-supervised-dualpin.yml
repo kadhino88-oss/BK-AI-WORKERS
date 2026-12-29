@@ -1,0 +1,94 @@
+name: BK SEOYA dual-pin supervised qualification (encrypted result)
+# Owner-approved single isolated SEOYA mission; no production mutation.
+on:
+  push:
+    branches: [jarvis/bk-seoya-supervised-dualpin-20261229]
+    paths: ['.github/workflows/bk-seoya-supervised-dualpin.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-seoya-supervised-dualpin-20261229' && github.run_attempt == 1 && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: bk-seoya-supervised-dualpin
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact isolated candidate offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = dc6297945dccd9439b57a8a65f08645b8e152c94
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD | sort)" = "$(printf '%s\n' .github/workflows/bk-seoya-supervised-dualpin.yml qa/seoya-supervised-dualpin/remote-supervised.sh | sort)"
+          printf '%s  %s\n' 832d55da2dcad6556e432ec137ac86aaf29aff09c869b990668e44c150e2d788 qa/seoya-supervised-dualpin/remote-supervised.sh | sha256sum -c -
+          bash -n qa/seoya-supervised-dualpin/remote-supervised.sh
+          cp qa/seoya-supervised-dualpin/remote-supervised.sh "$RUNNER_TEMP/bk-seoya-public-read-remote.sh"
+      - name: Validate pinned SSH target and run single bounded pilot
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
+          # Public certificate only; owner keeps ephemeral private key off GitHub.
+          QA_RECIPIENT_CERT_B64: 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVSekNDQXErZ0F3SUJBZ0lVWmJscmxsZDNZOUN4N0t3UUVtQmMzVGR6cHZNd0RRWUpLb1pJaHZjTkFRRUwKQlFBd016RXhNQzhHQTFVRUF3d29Ra3NnVTBWUFdVRWdaSFZoYkMxd2FXNGdjM1Z3WlhKMmFYTmxaQ0JSUVNBeQpNREkyTVRJeU9UQWVGdzB5TmpFeU1qa3hOalF5TURaYUZ3MHlOakV5TXpFeE5qUXlNRFphTURNeE1UQXZCZ05WCkJBTU1LRUpMSUZORlQxbEJJR1IxWVd3dGNHbHVJSE4xY0dWeWRtbHpaV1FnVVVFZ01qQXlOakV5TWprd2dnR2kKTUEwR0NTcUdTSWIzRFFFQkFRVUFBNElCandBd2dnR0tBb0lCZ1FDNXBuaXpMMzVHYjBLM2Qya0JFVVZmNDlkZApZS0tXSmZSMEpiWjFyWU1OY25OMitTazUxazNveEdxYTBkNDJWWVdyc2JOWEhFSHRmSVZTbVg0YUJSbmhDN3BwCjNCQU1VQm5seGRNVlNYRkgyZnBmclh6akdLR1FMNGZYWXB1VjEzY3JQeCtDZDYrS3dmZkJjMWx4L1Z2N1JLajMKRlZSdWxJQzFiN2pEbW9CWkFXemVkRWRlNFR2RFRRNjF5eFhxYUxSckQ4c0tFVFZWejFvbDg5cUFzRWN0L3VhSwp0R3VkOTFxQ1lueGJ5dURzbnVrM2NYOWlKRmkvMllKd1JBTzRuUHZ0SW5EQmh1ci9yUkt2M3FJcDhYL3FkWTBZCmRUQTl5ZFBMYmVrbHdLTFlBTmRLVnlzaDViQktNTzlKR09YU1Z3TGpsUEZCWXoyWituMnpvZ29aaXFIcXV3V1cKVnRuWnJHK1hNdk1sOEYvcExsUDBnR043RkVueXF6cGNJL3poc0hqRVZmVnBzeVF1eW5mNWUySUxEMnNhaDU2cApIVk9sTmdYN1VuTzNrRllWUzYwd1phZ2Y4VjlzOGwxc2Q5Ly90ek9xYk9vMTg2bzM2SkFCVEJKdHhnYjV4OXJ3CmFMK2VISDg3SWhtMDN0dnljMjlsenNSNW5tb1FtR0VLZTFRbDRia0NBd0VBQWFOVE1GRXdIUVlEVlIwT0JCWUUKRkxRK2gvazRGTXFJR1A1QjdZWlV6UzV3cFFBZ01COEdBMVVkSXdRWU1CYUFGTFEraC9rNEZNcUlHUDVCN1laVQp6UzV3cFFBZ01BOEdBMVVkRXdFQi93UUZNQU1CQWY4d0RRWUpLb1pJaHZjTkFRRUxCUUFEZ2dHQkFIU2o4MVcwCnBmck8vWU9XdGd3MmRYOHRSL3RhUGV2enFJTFJROS9VYWJNS0ZEQ003OGlPRWhPeE9HMk9lR3p5RzVENnZUZkwKVDN2NXkvbnRBclVPYTNsMEd6Q2dPS0FDbHZCMklvcGhIQjBjaWVRZGhvOTA1RVFRSE1DNTlvZDVRYTdRanF4YwpxZVpzZ1JSTlh4ajFyWVpZQlJSR3BFcXZ0M0NDU0tBOVlNQmEvaW1Zakl5WUJNaDEyTFNjUGtOcTY1QkFJZFZWCkFTU1F0MEZrY1lrdHdIWlphb1NuS0tsOCt5ejdnTzIwN2c4ZVdOYmIrZ09YZ25kZjBjL2RwSjRvZHVlLzgyTnkKTzlVMDRFU3dEWVhGM081Z1pBMDN4OTdnNGQvVnZKQzQ4NzA3aUNKRzdqVFBmdW5qcnlid0FuaTFVbXlIbFdacApFbHFZZGdRWDNWakExUFhCVVZZbU1HSDA2RGlIZDM2R1FVSHNqSmhvZFFLZFEzN2JJUjBqQ1dRcHppNFJ6M0FKCllXWmpqWEhkblBjdXhJY3VjMldMcVFiOWpTWDV3T0FVaE1PSjVuV3ltZXVMcnREWkJvcnNRM2tMK0h2WUxsNFkKa2lTeUt3bnQ3Q1gveng4SWc5UWY3M1hJQ2F1Q0tyL0hvT2tzOVh1OEtXNjZiUHZsdzR3WVpqSk5Sdz09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K'
+          QA_RECIPIENT_CERT_SHA256: '5a75214832641a02e5e08c7b634f39451cd47c3bd61265e44bcefc3690a5a085'
+          QA_PROJECT_ID: 'PRJ-463AC93DE4119DBA9C3B14A5B435F145'
+          QA_MODEL_DIGEST: 'a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67'
+          QA_MANIFEST_SHA256: '6467b5fd1dd41b31569d53f7286b0db4250515449471171370b38a96ba2216fc'
+        run: |
+          set -euo pipefail
+          set +x
+          # Do not execute arbitrary source checkout or PR contents.
+          [[ "$GITHUB_REPOSITORY" == 'kadhino88-oss/BK-AI-WORKERS' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/jarvis/bk-seoya-supervised-dualpin-20261229' ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_ACTOR" == kadhino88-oss && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ -n "${SSH_KEY:-}" && -n "${KNOWN_HOSTS:-}" ]]
+          [[ "${HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]]
+          [[ "${SSH_USER:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]{0,31}$ ]]
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          # Validate recipient before using the SSH credential.
+          [[ "$QA_RECIPIENT_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          printf '%s' "$QA_RECIPIENT_CERT_B64" | base64 -d > "$d/recipient.pem" 2>/dev/null
+          [[ "$(sha256sum "$d/recipient.pem" | cut -d' ' -f1)" == "$QA_RECIPIENT_CERT_SHA256" ]] || exit 1
+          openssl x509 -in "$d/recipient.pem" -noout -checkend 3600 >/dev/null 2>&1 || exit 1
+          [[ "$QA_PROJECT_ID" =~ ^PRJ-[A-F0-9]{32}$ && "$QA_MODEL_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          # No network lookup: existing attested key must match the exact target.
+          ssh-keygen -F "$HOST" -f "$d/known_hosts" > /dev/null 2>&1 || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          if ! readout="$(ssh -F /dev/null -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o IdentitiesOnly=yes -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no -o ClearAllForwardings=yes \
+            -o PermitLocalCommand=no -o ProxyCommand=none -o ProxyJump=none -o ConnectTimeout=8 -i "$d/key" \
+            "$SSH_USER@$HOST" "timeout --signal=TERM --kill-after=30s 900 env BK_SEOYA_SUPERVISED_APPROVED=YES_ONE_SUPERVISED_GET BK_SEOYA_HOST_PID=$QA_PROJECT_ID BK_SEOYA_MODEL_DIGEST=$QA_MODEL_DIGEST BK_SEOYA_MANIFEST_SHA256=$QA_MANIFEST_SHA256 bash -s" < "$RUNNER_TEMP/bk-seoya-public-read-remote.sh" 2>/dev/null)"; then
+            echo 'TRANSPORT_NOT_ESTABLISHED'
+            exit 1
+          fi
+          # Any unexpected data is discarded, not echoed, and not encrypted.
+          [[ ${#readout} -le 118000 && "$readout" =~ ^BKSEOSUP1:[A-Za-z0-9+/=]+$ ]] || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          # Encrypt before saving anything: CMS AES-256-GCM and certificate RSA-OAEP SHA256.
+          printf '%s\n' "$readout" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$d/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/bk-seoya-supervised.cms" 2>/dev/null
+          unset readout
+          test -s "$RUNNER_TEMP/bk-seoya-supervised.cms"
+          echo 'TRANSPORT_RESULT_ENCRYPTED'
+      - name: Upload encrypted envelope only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bk-seoya-supervised-envelope
+          path: ${{ runner.temp }}/bk-seoya-supervised.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
