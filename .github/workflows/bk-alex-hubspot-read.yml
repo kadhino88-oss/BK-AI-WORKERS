@@ -1,0 +1,98 @@
+name: BK Alex isolated HubSpot pipeline read (encrypted result)
+# Owner-approved single isolated Alex mission; no production mutation.
+on:
+  push:
+    branches: [jarvis/bk-alex-hubspot-read-20261229]
+    paths: ['.github/workflows/bk-alex-hubspot-read.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-alex-hubspot-read-20261229' && github.run_attempt == 1 && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: bk-alex-hubspot-read
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact source, parser and guards offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 9e3bd0e8edcbbb138bd9e5275552cc729e081975
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD | sort)" = "$(printf '%s\n' .github/workflows/bk-alex-hubspot-read.yml qa/alex/hubspot/alex_route.py qa/alex/hubspot/alex_local_decision.py qa/alex/hubspot/test_guard.py qa/alex/hubspot/test_model.py qa/alex/hubspot/hubspot-pipeline-broker.ps1 qa/alex/hubspot/remote-candidate.sh | sort)"
+          printf '%s  %s\n' 88bfe11e7bdb495114b3e65f4837768577dcd284a37df2a1e5d3faf387b91b62 qa/alex/hubspot/alex_route.py | sha256sum -c -
+          printf '%s  %s\n' 9561cde4895f3788bf3256c3e5e339985a07a6c99e47e14b9abb60e838f5d2e1 qa/alex/hubspot/alex_local_decision.py | sha256sum -c -
+          printf '%s  %s\n' 2de29eb0372bc40acb18ad0437bb6090fd62b15dc1bc0b21675bcabf098ee655 qa/alex/hubspot/test_guard.py | sha256sum -c -
+          printf '%s  %s\n' ca71d7308de7f979d1ae7c5478073b4b32611f870cf03728356f4115f941b4ac qa/alex/hubspot/test_model.py | sha256sum -c -
+          printf '%s  %s\n' b026f6b082e868ae2d1df0a982fe2fafc1aadd598e577b6beca5f07db39c3f5d qa/alex/hubspot/hubspot-pipeline-broker.ps1 | sha256sum -c -
+          printf '%s  %s\n' e9604635697e110df5d6a3d181bdc79115894053e382dfa5001b20784f50650d qa/alex/hubspot/remote-candidate.sh | sha256sum -c -
+          cd qa/alex/hubspot
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v test_guard test_model
+          bash -n remote-candidate.sh
+          pwsh -NoProfile -NoLogo -NonInteractive -Command '$ErrorActionPreference="Stop"; $t=$null;$e=$null; [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) "hubspot-pipeline-broker.ps1"),[ref]$t,[ref]$e)|Out-Null; if($e.Count -ne 0){exit 2}; if($t.Count -lt 50){exit 3}; "PS_PARSE_OK"'
+          cp remote-candidate.sh "$RUNNER_TEMP/bk-alex-hubspot-remote.sh"
+      - name: Validate pinned SSH target and run single bounded pilot
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
+          # Public certificate only; owner keeps ephemeral private key off GitHub.
+          QA_RECIPIENT_CERT_B64: 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVNekNDQXB1Z0F3SUJBZ0lVVnFDWGZoRTRhdXc2cVdqeFNEVHJYWXQ3M0VFd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0tURW5NQ1VHQTFVRUF3d2VRa3NnUVd4bGVDQklkV0pUY0c5MElGQnBiRzkwSURJd01qWXhNakk1TUI0WApEVEkyTVRJeU9UQTVNemt4TUZvWERUSTJNVEl6TVRBNU16a3hNRm93S1RFbk1DVUdBMVVFQXd3ZVFrc2dRV3hsCmVDQklkV0pUY0c5MElGQnBiRzkwSURJd01qWXhNakk1TUlJQm9qQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FZOEEKTUlJQmlnS0NBWUVBMG5vTThhc2J6VlFvSldUT1NhZHB5TTN2cnI0UVhnbTRqVWVqNUJ6TmlOMGxOQTgraDV4SAprRUtaMkZIRlMraG9JaDNTTlo5bU5oN2tja2s4Y3NZTmtRbFJ2ZTRTYnVUS1dqb3VXVFhCbHRreGVMY29UL1JhCmdwZ3Q3Mzl3aTNkSjBtYjZsZHJ4elMzWWU5UTZDM0tmWlE4L2c2Y1Y2WVoxWEVOVXdDTUVoZDZxMENZSUMyaWcKdzZ5ZjBGbEJhazRTUGZTQStxU0p1cXhKYThjRHpaUisrSVplRUNCckpReUxUSmczSmszaHk0cjRXbElnKzJCNQp4V2FNZXNyR1AxeUVtS25JdEhTZHBJenNnVW5BNmg2ajFjcjJVRXZaVlIrYTQrL1Fwd1krQk01aTVoaDFGSEtvCjFYS1V1VmdoMDlzTnZpTlBtVGNKOFR1ek1WclNFTkdMVmhrUzBZZFZ0di95aDgxTnpka0tYQThjYlIwd1prVmQKbERYbVlaMTRDTWJTNS91QnhFL2NsUi9EMTFuNE9nV2l5Z1MwNDVqdXRKb0ZGTTl2VG1IWFVCMVdMVlBOTEFoVAp5cVNaazVRbnRCd1gxVXdBd3FqQWdhMU1ndTNjTG5GdEtNeVgwSWVxbVpPNVRiS0QzQ0dvclIrZWNkNWs5NjZGCk40cXJqL3luc0wwYkFnTUJBQUdqVXpCUk1CMEdBMVVkRGdRV0JCVExxYk9SYmFuTHM2TThCc21Wc0YySDZ2ZEsKcGpBZkJnTlZIU01FR0RBV2dCVExxYk9SYmFuTHM2TThCc21Wc0YySDZ2ZEtwakFQQmdOVkhSTUJBZjhFQlRBRApBUUgvTUEwR0NTcUdTSWIzRFFFQkN3VUFBNElCZ1FEQU0wdUF2QVVjNG1CUEVNL3RhOU96d2k5ZHBUc2k0VWJHCjVvR2FPejRoUCtXQnlvam5HRTJnU1FZZG11RC9Qb3haRG9FZnBTZEV6KzNZT0FYZU5RbGROdVFrK3hwbFM3ckYKSUJNdlgxNzZnTTJPVDJGbW1JaU5FMk9xUkhWRWhrSUcwQXNZWExzNGg0VmVlWjQvWDJMbWNsV0JiODd5ek53UQo4MGlkQ1o2SzZBMGJsT1RwNzl6WnFCNnpvR0F5MldHMjVHWnJrMmZCLzRyNVdKeTJGL3A1UGxBRVVlWFNPc1RyCnJMSTBtb28wemVvcytsQTlteUdUWGhITURWNS9vN1JYeWo3cGpWRURVMjFJSnVZQ0s3V0Y2NE82MFBUZWVWQ0cKaUFJVUZBZnJBVWZ6QXpNaStwSHJ0aitUV05vQ2EzR1B1Z3VuMk1zSEtXK2VCVUZWQXk3TFRuRjNnWk5LYlkraQpsM2dDekw3WEJOdjZpbDZUN2hVMmdLTDRZMHJsdDZzS0J3Y1VVSS93S2hQNHhiYitCaGg1cmczVTQxSHlCbklICmQyb0RwV2pqam8ra3l1V3pmODVyc0lpYUlUUEx2YzA2STBYZ0hzY0RhbVFrMitWbHBjdCtaTTVvbjYxR2hkTmgKWWc2ZDBIM2tWcnIvUTA3UEY5TzdJV1BtL1FuTklMST0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo='
+          QA_RECIPIENT_CERT_SHA256: 'b0fd2554b71ed988fca9c716ae2170a8afbbd13491361aa5535e700630094b51'
+        run: |
+          set -euo pipefail
+          set +x
+          # Do not execute arbitrary source checkout or PR contents.
+          [[ "$GITHUB_REPOSITORY" == 'kadhino88-oss/BK-AI-WORKERS' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/jarvis/bk-alex-hubspot-read-20261229' ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_ACTOR" == kadhino88-oss && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ -n "${SSH_KEY:-}" && -n "${KNOWN_HOSTS:-}" ]]
+          [[ "${HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]]
+          [[ "${SSH_USER:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]{0,31}$ ]]
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          # Validate recipient before using the SSH credential.
+          [[ "$QA_RECIPIENT_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          printf '%s' "$QA_RECIPIENT_CERT_B64" | base64 -d > "$d/recipient.pem" 2>/dev/null
+          [[ "$(sha256sum "$d/recipient.pem" | cut -d' ' -f1)" == "$QA_RECIPIENT_CERT_SHA256" ]] || exit 1
+          openssl x509 -in "$d/recipient.pem" -noout -checkend 3600 >/dev/null 2>&1 || exit 1
+          # No network lookup: existing attested key must match the exact target.
+          ssh-keygen -F "$HOST" -f "$d/known_hosts" > /dev/null 2>&1 || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          if ! readout="$(ssh -F /dev/null -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o IdentitiesOnly=yes -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no -o ClearAllForwardings=yes \
+            -o PermitLocalCommand=no -o ProxyCommand=none -o ProxyJump=none -o ConnectTimeout=8 -i "$d/key" \
+            "$SSH_USER@$HOST" 'timeout --signal=TERM --kill-after=30s 900 bash -s' < "$RUNNER_TEMP/bk-alex-hubspot-remote.sh" 2>/dev/null)"; then
+            echo 'TRANSPORT_NOT_ESTABLISHED'
+            exit 1
+          fi
+          # Any unexpected data is discarded, not echoed, and not encrypted.
+          [[ "$readout" =~ ^BKAX2:[0-7]:[01]:[01]:[01]:[01]:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,6}:[0-9]{1,6}:[0-9]{1,6}:[0-9]{1,6}:[01]:[0-9]{1,6}:[0-9]{1,6}:[0-9]{1,8}:[0-9]{1,8}$ ]] || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          # Encrypt before saving anything: CMS AES-256-GCM and certificate RSA-OAEP SHA256.
+          printf '%s\n' "$readout" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$d/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/bk-alex-hubspot.cms" 2>/dev/null
+          unset readout
+          test -s "$RUNNER_TEMP/bk-alex-hubspot.cms"
+          echo 'TRANSPORT_RESULT_ENCRYPTED'
+      - name: Upload encrypted envelope only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bk-alex-hubspot-envelope
+          path: ${{ runner.temp }}/bk-alex-hubspot.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
