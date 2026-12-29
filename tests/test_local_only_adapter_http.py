@@ -75,7 +75,7 @@ class RealAdapterQA(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.fixture.close();cls.tmp.cleanup()
-    def execute(self, answers, *, objective="Enregistre proof.txt avec TOTAL=42.", endpoint="http://127.0.0.1:11434", model="qwen2.5:0.5b"):
+    def execute(self, answers, *, objective="Enregistre proof.txt avec TOTAL=42.", endpoint="http://127.0.0.1:11434", model="qwen2.5:0.5b", pilot=False, worker="alex"):
         f=self.fixture
         f.responses=list(answers);f.requests.clear();f.trap_hits.clear()
         task="TASK-"+uuid.uuid4().hex.upper()
@@ -87,8 +87,8 @@ class RealAdapterQA(unittest.TestCase):
              "BK_SEARCH_URL":proxy,"BK_ENGINE_WEBFETCH":"1",
              "HTTP_PROXY":proxy,"HTTPS_PROXY":proxy,"ALL_PROXY":proxy,"NO_PROXY":""}
         proc=subprocess.run(["pwsh","-NoProfile","-File",str(self.root/"core/ai/adapters/OPENAI-COMPAT-ADAPTER.ps1"),
-                             "-ClientId","CLI-QA-FICTIVE","-ProjectId","QA","-WorkerId","alex","-TaskId",task,
-                             "-Objective",objective,"-Model",model,"-EngineId","ollama","-EndpointUrl",endpoint],
+                             "-ClientId","CLI-QA-FICTIVE","-ProjectId","QA","-WorkerId",worker,"-TaskId",task,
+                             "-Objective",objective,"-Model",model,"-EngineId","ollama","-EndpointUrl",endpoint]+(["-PilotDeterministic"] if pilot else []),
                             env=env,capture_output=True,text=True,timeout=45)
         result=None
         for line in reversed(proc.stdout.splitlines()):
@@ -101,7 +101,7 @@ class RealAdapterQA(unittest.TestCase):
         self.assertEqual(f.trap_hits,[],"external/proxy traffic")
         for path,auth,body in f.requests:
             self.assertEqual(path,"/v1/chat/completions");self.assertFalse(auth)
-            self.assertEqual(body["model"],"qwen2.5:0.5b");self.assertEqual(body["max_tokens"],192)
+            self.assertEqual(body["model"],"qwen2.5:0.5b");self.assertEqual(body["max_tokens"],96 if pilot else 192)
             self.assertFalse(body.get("tools"),"pilot uses strict JSON text protocol only")
             self.assertNotIn("synthetic-token-not-real",json.dumps(body))
             self.assertNotIn("synthetic-search-not-real",json.dumps(body))
@@ -136,6 +136,46 @@ class RealAdapterQA(unittest.TestCase):
                 self.assertNotEqual(proc.returncode,0);self.assertEqual(result["status"],"ERROR")
                 self.assertFalse(folder.exists());self.assertEqual(len(requests),2)
                 self.assertIn("REFUSE",json.dumps(requests[1][2]["messages"]))
+    def test_deterministic_alex(self):
+        for a,b in [(17,25),(9,6),(0,9999)]:
+            with self.subTest(a=a,b=b):
+                route=json.dumps({"tool":"calculate_total","arguments":{"a":a,"b":b}})
+                proc,result,folder,requests=self.execute([route],pilot=True,objective=f"Additionne {a} et {b} et enregistre le resultat.")
+                self.assertEqual(proc.returncode,0,result)
+                self.assertEqual(result["status"],"SUCCESS")
+                self.assertTrue(result["api_call"])
+                self.assertEqual(len(requests),1)
+                self.assertEqual(result["engine"]["toolCalls"],1)
+                self.assertEqual(result["engine"]["provider"],"ollama")
+                self.assertEqual(result["usage"]["estimated_cost_chf"],0)
+                self.assertFalse(result["external_actions"])
+                self.assertEqual(len(result["files"]),1)
+                content=f"TOTAL={a+b}\nREF={folder.name}".encode()
+                self.assertEqual((folder/"proof.txt").read_bytes(),content)
+                self.assertEqual(result["files"][0]["sha256"],hashlib.sha256(content).hexdigest())
+    def test_deterministic_rejects_routes_and_faux_ok(self):
+        for bad in ["TOTAL=42, terminé.", '{"tool":"calculate_total","arguments":{"a":17,"b":24}}',
+                    '{"tool":"write_text_file","arguments":{"name":"proof.txt","content":"TOTAL=42"}}',
+                    '{"tool":"use_connector","arguments":{"operation":"SEND_EMAIL"}}',
+                    '{"tool":"calculate_total","arguments":{"a":17,"b":25,"url":"https://example.invalid"}}',
+                    '{"tool":"calculate_total","arguments":{"a":17,"a":17,"b":25}}',
+                    '{"tool":"calculate_total","arguments":{"a":"17","b":25}}',
+                    '{"tool":"calculate_total","arguments":{"a":17,"b":25}}\nOK']:
+            with self.subTest(bad=bad):
+                proc,result,folder,requests=self.execute([bad],pilot=True,objective="Additionne 17 et 25 et enregistre le resultat.")
+                self.assertNotEqual(proc.returncode,0)
+                self.assertEqual(result["error"],"LOCAL_ONLY_ROUTE_REFUSED")
+                self.assertFalse(folder.exists())
+                self.assertEqual(len(requests),1)
+    def test_deterministic_identity_scope(self):
+        for kwargs in [{"worker":"maya"},{"objective":"Envoie un email."},{"objective":"Additionne 10000 et 2 et enregistre le resultat."}]:
+            with self.subTest(kwargs=kwargs):
+                args={"objective":"Additionne 17 et 25 et enregistre le resultat."};args.update(kwargs)
+                proc,result,folder,requests=self.execute([],pilot=True,**args)
+                self.assertNotEqual(proc.returncode,0)
+                self.assertEqual(result["error"],"LOCAL_ONLY_INTENT_REFUSED")
+                self.assertFalse(folder.exists())
+                self.assertEqual(requests,[])
     def test_wrong_endpoint_model_refused_before_http(self):
         for kwargs in [{"endpoint":"http://example.invalid:11434"},{"model":"other"}]:
             with self.subTest(kwargs=kwargs):

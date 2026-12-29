@@ -33,7 +33,8 @@ param(
     [Parameter(Mandatory=$false)][int]$TimeoutSec = 0,
     [Parameter(Mandatory=$false)][string]$SecretName = "",
     [Parameter(Mandatory=$false)][string]$AllowedHosts = "",        # BYOK : hotes acceptes, separes par des virgules
-    [Parameter(Mandatory=$false)][string]$SearchUrl = ""            # point de recherche web compatible SearXNG (facultatif, configure par le proprietaire)
+    [Parameter(Mandatory=$false)][string]$SearchUrl = "",           # point de recherche web compatible SearXNG (facultatif, configure par le proprietaire)
+    [switch]$PilotDeterministic
 )
 
 $ErrorActionPreference = "Stop"
@@ -116,6 +117,22 @@ function Write-ErrorResult {
 # ---------------------------------------------------------------------------------------------------------------------------------
 $PlainKey = $null
 $ByokInfo = $null
+$PilotInput = $null
+$PilotExpected = $null
+if ($PilotDeterministic) {
+    $PilotInput = [regex]::Match($Objective, '\AAdditionne (0|[1-9][0-9]{0,3}) et (0|[1-9][0-9]{0,3}) et enregistre le resultat\.\z')
+    if (-not $StrictLocalOnly -or $WorkerId -cne "alex" -or $ClientId -cne "CLI-QA-FICTIVE" -or $ProjectId -cne "QA" -or $TaskId -cnotmatch '^TASK-[A-F0-9]{32}$' -or -not $PilotInput.Success) {
+        Write-ErrorResult -Detail "LOCAL_ONLY_INTENT_REFUSED" -Class "config"
+        exit 1
+    }
+    $PilotA = [int]$PilotInput.Groups[1].Value
+    $PilotB = [int]$PilotInput.Groups[2].Value
+    $PilotExpected = "TOTAL=$($PilotA + $PilotB)" + [char]10 + "REF=$TaskId"
+    if (Test-Path -LiteralPath (Join-Path (Join-Path $ProjectRoot "runtime/task-files") $TaskId)) {
+        Write-ErrorResult -Detail "LOCAL_ONLY_TASK_EXISTS" -Class "config"
+        exit 1
+    }
+}
 if ($StrictLocalOnly) {
     $AllowedLocalEndpoints = @("http://ollama:11434", "http://ollama:11434/v1", "http://127.0.0.1:11434", "http://127.0.0.1:11434/v1")
     if ($RequestedEngineId -cne "ollama" -or $EffectiveModel -cne "qwen2.5:0.5b" -or $AllowedLocalEndpoints -cnotcontains $EndpointUrl.TrimEnd('/') -or $Objective.Length -gt 1000) {
@@ -199,7 +216,9 @@ if ($StrictLocalOnly) {
     if ($env:BK_ENGINE_WEBFETCH -ne "0") { $ToolDefs += $WebFetchTool }
     if ($SearchEnabled) { $ToolDefs += $WebSearchTool }
 }
-$ToolDefs += $WriteFileTool
+if ($PilotDeterministic) {
+    $ToolDefs = @(@{ name = "calculate_total"; description = "Additionne exactement les deux nombres de la demande et enregistre le resultat."; input_schema = @{ type = "object"; properties = @{ a = @{type="integer"}; b = @{type="integer"} }; required = @("a","b") } })
+} else { $ToolDefs += $WriteFileTool }
 $ToolNames = @($ToolDefs | ForEach-Object { [string]$_.name })
 
 function ConvertTo-NativeTools {
@@ -207,6 +226,7 @@ function ConvertTo-NativeTools {
 }
 
 function Get-JsonProtocolText {
+    if ($PilotDeterministic) { return ' Reponds uniquement avec un appel JSON exact, sans markdown. Exemple pour additionner 2 et 6 : {"tool":"calculate_total","arguments":{"a":2,"b":6}}. Utilise les nombres de la demande, pas ceux de cet exemple.' }
     $Lines = @()
     foreach ($T in $ToolDefs) {
         $Props = ($T.input_schema.properties | ConvertTo-Json -Compress -Depth 6)
@@ -222,7 +242,9 @@ $($Lines -join "`n")
 }
 
 # Prompt systeme : celui des autres moteurs (identite, profil, memoire, installation, playbook, regles contre l'injection) + les limites REELLES de ce moteur.
-if ($StrictLocalOnly) {
+if ($PilotDeterministic) {
+    $SystemPrompt = "Tu es Alex. Choisis l'outil calculate_total et transmets les deux nombres de la demande. Ne calcule pas le resultat toi-meme."
+} elseif ($StrictLocalOnly) {
     $SystemPrompt = "Tu es l'agent $WorkerId pour une recette interne isolee. Traite la demande actuelle uniquement. Tu dois produire un fichier texte court (.txt ou .md) avec write_text_file, suivant exactement la demande; si impossible dis-le. Aucune recherche, lecture de compte, memoire, delegation ou action externe. Ne pretend jamais avoir fait une action sans preuve. Reponds ensuite brievement. N'invente pas de fait. N'utilise que write_text_file."
 } else {
 $SystemPrompt = Get-WorkerSystemPrompt -WorkerId $WorkerId -ClientId $ClientId -MaxPlaybookChars $PlaybookChars -Compact:$CompactPrompt
@@ -246,6 +268,7 @@ function Send-Chat {
     # Un appel /chat/completions. Renvoie { Ok, Resp, Status, Class, Detail }.
     param($Messages, $NativeTools, [int]$Timeout)
     $Body = [ordered]@{ model = $EffectiveModel; messages = $Messages; stream = $false; temperature = 0.3; max_tokens = $MaxTokens }
+    if ($PilotDeterministic) { $Body["temperature"] = 0; $Body["max_tokens"] = 96 }
     if ($null -ne $NativeTools -and @($NativeTools).Count -gt 0) { $Body["tools"] = @($NativeTools) }
     # Conservative reservation: use the full advertised context bound rather
     # than estimating token count from serialized messages. Only approved model.
@@ -476,6 +499,17 @@ try {
         $Text = Get-MessageText -Message $Msg
         if (-not [string]::IsNullOrWhiteSpace($Text) -and -not $Offer) { $LastText = $Text }
 
+        if ($PilotDeterministic) {
+            $Route = [regex]::Match($Text, '\A\s*\{\s*"tool"\s*:\s*"calculate_total"\s*,\s*"arguments"\s*:\s*\{\s*"a"\s*:\s*(0|[1-9][0-9]{0,3})\s*,\s*"b"\s*:\s*(0|[1-9][0-9]{0,3})\s*\}\s*\}\s*\z')
+            if ($Iterations -ne 1 -or @($Call.Resp.choices).Count -ne 1 -or [string]$Choice.finish_reason -cne "stop" -or @($Msg.tool_calls | Where-Object { $_ }).Count -ne 0 -or $Script:Usage.prompt -le 0 -or $Script:Usage.completion -le 0 -or -not $Route.Success -or [int]$Route.Groups[1].Value -ne $PilotA -or [int]$Route.Groups[2].Value -ne $PilotB) {
+                $ErrorDetail = "LOCAL_ONLY_ROUTE_REFUSED"; $ErrorClass = "other"; throw "LOCAL_ONLY_ROUTE_REFUSED"
+            }
+            $ModeUsed = "json"; $ToolCalls = 1
+            $null = Save-BKTextFile -Root $ProjectRoot -TaskId $TaskId -Name "proof.txt" -Content $PilotExpected -State $FileState
+            $ResponseText = "Resultat calcule par outil local."
+            break
+        }
+
         # --- appels d'outils : natifs, ou ecrits en texte (JSON strict) ---
         $Calls = @()   # { Id, Name, Args, Bad }
         if ($Offer) {
@@ -618,6 +652,7 @@ if ($StrictLocalOnly -and $ExitCode -eq 0) {
         if (-not (Test-Path -LiteralPath $ProofPath -PathType Leaf)) { throw "LOCAL_ONLY_PROOF_MISSING" }
         $ProofItem = Get-Item -LiteralPath $ProofPath
         if ($ProofItem.Length -le 0 -or $ProofItem.Length -ne [long]$Proof.sizeBytes) { throw "LOCAL_ONLY_PROOF_MISSING" }
+        if ($PilotDeterministic -and ([string]$Proof.filename -cne "proof.txt" -or [System.IO.File]::ReadAllText($ProofPath) -cne $PilotExpected -or $ToolCalls -ne 1 -or $Script:Usage.calls -ne 1)) { throw "LOCAL_ONLY_PROOF_MISSING" }
         $Proof["sha256"] = (Get-FileHash -LiteralPath $ProofPath -Algorithm SHA256).Hash.ToLowerInvariant()
     } catch {
         $ExitCode = 1; $ErrorDetail = "LOCAL_ONLY_PROOF_MISSING"; $ErrorClass = "other"
