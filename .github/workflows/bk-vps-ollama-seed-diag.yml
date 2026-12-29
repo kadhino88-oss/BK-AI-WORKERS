@@ -1,0 +1,97 @@
+name: BK Ollama pilot seed diagnosis (encrypted result)
+# Candidate only: requires explicit owner approval for a public GitHub run.
+on:
+  push:
+    branches: [jarvis/bk-vps-ollama-seed-diag-20261229]
+    paths: ['.github/workflows/bk-vps-ollama-seed-diag.yml']
+permissions: {}
+jobs:
+  preflight:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-vps-ollama-seed-diag-20261229' && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    concurrency:
+      group: bk-vps-ollama-seed-diag
+      cancel-in-progress: false
+    steps:
+      - name: Validate pinned SSH target and inspect isolated pilot seed (read only)
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
+          # Public certificate only; owner keeps ephemeral private key off GitHub.
+          QA_RECIPIENT_CERT_B64: 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVQVENDQXFXZ0F3SUJBZ0lVYzQ0bUl5Q3BBS0FXVEIwdElxRzBSUXhxTDhRd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0xqRXNNQ29HQTFVRUF3d2pRa3NnVDJ4c1lXMWhJSEJwYkc5MElISmxZV1F0YjI1c2VTQmthV0ZuYm05egphWE13SGhjTk1qWXhNakk1TURFd016VTNXaGNOTWpZeE1qTXdNREV3TXpVM1dqQXVNU3d3S2dZRFZRUUREQ05DClN5QlBiR3hoYldFZ2NHbHNiM1FnY21WaFpDMXZibXg1SUdScFlXZHViM05wY3pDQ0FhSXdEUVlKS29aSWh2Y04KQVFFQkJRQURnZ0dQQURDQ0FZb0NnZ0dCQUxISDZzSHVISU5RVHJZSnBZZlpxbmFGYko2NEVJeVhVUFNjU2FrcwppMkV4TXowd2ExNzdKSkh3cEVwN3lhRyttYS9ib3NzSHFTbUFPMkIxL3RpdHp6aXdJQitmRmpENFVZR1d2TzFjCmNzMk90NHJuRENjdFNFUW9lM2plSFlMRlZhOWRFWFJIcTM5Zmo5M0dLby9tZ0trcmszSFVlWWZtcFFzNjQyenYKMWdVV0UwSmNMYThJRlZYa1MxTlYxeGZkajhubGcraW9FdS9GR0dUVDFYbVJEVndJSnVEVnZpZkYzUFo5TjFCWApCY2l3S0lMRC9wUWcxUGlOeHppSmJIcDhlYllaaXJkdHpXMGE5UFlraUZZdE5tcVkyNFpBdFB3dlJkZ0tWRHlLClcvTnBpTlVKZU9LdHF3TStqaVEzZnF4ZkIrSVlma2pxcElrUTBYWHIyY20vRWRJckgrWlRuSkhvT1B3RmFRQWcKN1JRZ2ZUaDZNcmMxQWdnT1hrZm15SXRTNGdHbWo3K2xScnByREdzSUw5bC9GSjNIaFJvQ0JHZzRGTEJ6MDUrTgpPa0ZDYWhPZzhsaXVtSXg3QmJEbFhpS0UzS3dqdEVJb0xtMnJvaWtwamdYQ3RFelZrOEljVkFWTXhQVVRHdTYwCkc5SkpNS242UWFGM2U5SkZrSXpMZHpzaWV3SURBUUFCbzFNd1VUQWRCZ05WSFE0RUZnUVVKZlh1K1J6clV2ZW4KVklOMkt3Y3NFWGE2UWZrd0h3WURWUjBqQkJnd0ZvQVVKZlh1K1J6clV2ZW5WSU4yS3djc0VYYTZRZmt3RHdZRApWUjBUQVFIL0JBVXdBd0VCL3pBTkJna3Foa2lHOXcwQkFRc0ZBQU9DQVlFQWpjbHlZMEVFQk9JMWZQVkZwQUpJCk5DeWxUckdIRHhYUS81L1hKdmlhRG1HRFFqMitiYVJrOG8rVFBvRVRnT1lRdzlHTUQrT01Lei9mcTdpbXB5UXMKQmVIbkpWSlI5QVBvYVZ1VlNNaUg1RWtKMXJaaXJGTzBVVER5emI2K3Y5aEVVZENPVkxmN0xRSTBRTjM3RzBNLwpLNTVkY0R5K1gvTGdhRFdlZHN0UDlQTllTTzdONGZ3bEN2REZjNzQyVktFL0NlekVMOVJqQjQ4SjNBQTUrUU1xCllyblFMQnRyOEFnejJTR1VQMFFzYmFCL2hZN0dCQlN3ampFREwwZTJOemMrL3RHcytCM2crSytYWCtkeU44dysKZ25vNFpBRGxXbTBWT3k1TEUwbi9aZUtEMEtmWkFQSmVxM25XVDQ3Smk5clVCcFZwaDV3V0RTV1Y4TUZ0UFV3UQoxNDNNdTN2S1Y3alVDampnOHZ3b2Q3cjVMaHhpcW10NFYvN0JhUGY4L050aG9GOXJveG5tWHlLci92aFlDZjB0CjVGNzlBMm5VUHBKS3Y1ZkZkTlFBellTZmJxRDc4K1dWS3djTmJ5V242dlhDckQ0NHIxWlRrUG9VN0JFYUVpYmIKeXRkTTllTHhKdU0zYyt4UjZvMno3dmUzbFNoblpuampYZ0lmWG9LSlJKcnIKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo='
+          QA_RECIPIENT_CERT_SHA256: '7ee1be05066072daafa5fda2b98939cdeb461fad060fc20c0348daed3a47f0ff'
+        run: |
+          set -euo pipefail
+          set +x
+          # Do not execute arbitrary source checkout or PR contents.
+          [[ "$GITHUB_REPOSITORY" == 'kadhino88-oss/BK-AI-WORKERS' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/jarvis/bk-vps-ollama-seed-diag-20261229' ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_ACTOR" == kadhino88-oss ]]
+          [[ -n "${SSH_KEY:-}" && -n "${KNOWN_HOSTS:-}" ]]
+          [[ "${HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]]
+          [[ "${SSH_USER:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]{0,31}$ ]]
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          # Validate recipient before using the SSH credential.
+          [[ "$QA_RECIPIENT_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          printf '%s' "$QA_RECIPIENT_CERT_B64" | base64 -d > "$d/recipient.pem" 2>/dev/null
+          [[ "$(sha256sum "$d/recipient.pem" | cut -d' ' -f1)" == "$QA_RECIPIENT_CERT_SHA256" ]] || exit 1
+          openssl x509 -in "$d/recipient.pem" -noout -checkend 3600 >/dev/null 2>&1 || exit 1
+          # No network lookup: existing attested key must match the exact target.
+          ssh-keygen -F "$HOST" -f "$d/known_hosts" > /dev/null 2>&1 || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          if ! readout="$(ssh -F /dev/null -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o IdentitiesOnly=yes -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no -o ClearAllForwardings=yes \
+            -o PermitLocalCommand=no -o ConnectTimeout=8 -i "$d/key" \
+            "$SSH_USER@$HOST" 'bash -s' 2>/dev/null <<'REMOTE'
+          set -euo pipefail
+          project='bk-ai-workers-local'
+          seed=0; stopped=0; manifest=0; digestmatch=0; blobs=0; log_ok=0; pull200=0; pull4xx=0; pull5xx=0; network=0; auth=0; timeout_err=0; diskerr=0; hasherr=0; cloud=0; readonlyerr=0; othererr=0
+          id="$(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter 'label=com.docker.compose.service=ollama-seed')"
+          if [[ "$id" =~ ^[a-f0-9]{12,64}$ ]]; then
+           seed=1
+           [[ "$(docker inspect --format '{{.State.Running}}' "$id")" == false ]] && stopped=1
+           # Read only isolated pilot model manifest via docker cp stream, not production volumes.
+           if stream="$(docker cp "$id:/root/.ollama/models/manifests/registry.ollama.ai/library/qwen2.5/0.5b" - 2>/dev/null | tar -xO 2>/dev/null | sha256sum | cut -d' ' -f1)"; then
+            manifest=1
+            [[ "$stream" == 'a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67' ]] && digestmatch=1
+           fi
+           if counts="$(docker logs --tail 200 "$id" 2>&1 | python3 -c 'import re,sys; s=sys.stdin.read(200000).lower(); pats=[r"(?:200|201).*?/api/pull",r"4\d\d.*?/api/pull",r"5\d\d.*?/api/pull",r"lookup |no such host|connection refused|network is unreachable|connection reset|tls handshake|x509",r"unauthorized|forbidden|authentication required",r"deadline exceeded|i/o timeout|context canceled|timed out",r"no space left|disk quota",r"digest mismatch|checksum|hash mismatch",r"cloud.*(?:disabled|not enabled)",r"read-only file system|permission denied",r"level=error|error="]; print(" ".join(str(int(bool(re.search(p,s)))) for p in pats))')"; then
+            read -r pull200 pull4xx pull5xx network auth timeout_err diskerr hasherr cloud readonlyerr othererr <<<"$counts"
+            log_ok=1
+           fi
+          fi
+          # No raw logs, addresses or files returned.
+          printf 'BKSD1:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s\n' "$seed" "$stopped" "$manifest" "$digestmatch" "$blobs" "$log_ok" "$pull200" "$pull4xx" "$pull5xx" "$network" "$auth" "$timeout_err" "$diskerr" "$hasherr" "$cloud" "$readonlyerr" "$othererr"
+          REMOTE
+          )"; then
+            echo 'TRANSPORT_NOT_ESTABLISHED'
+            exit 1
+          fi
+          # Any unexpected data is discarded, not echoed, and not encrypted.
+          [[ "$readout" =~ ^BKSD1:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]:[01]$ ]] || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          # Encrypt before saving anything: CMS AES-256-GCM and certificate RSA-OAEP SHA256.
+          printf '%s\n' "$readout" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$d/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/bk-vps-ollama-seed-diag.cms" 2>/dev/null
+          unset readout
+          test -s "$RUNNER_TEMP/bk-vps-ollama-seed-diag.cms"
+          echo 'TRANSPORT_RESULT_ENCRYPTED'
+      - name: Upload encrypted envelope only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bk-vps-ollama-seed-diag-envelope
+          path: ${{ runner.temp }}/bk-vps-ollama-seed-diag.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
