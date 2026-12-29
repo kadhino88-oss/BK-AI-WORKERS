@@ -1,0 +1,306 @@
+name: BK VPS Ollama isolated pilot (encrypted result)
+# Owner-approved isolated pilot; no production change.
+on:
+  push:
+    branches: [jarvis/bk-vps-ollama-pilot-20261229]
+    paths: ['.github/workflows/bk-vps-ollama-pilot.yml']
+permissions: {}
+jobs:
+  preflight:
+    if: ${{ github.repository == 'kadhino88-oss/BK-AI-WORKERS' && github.ref == 'refs/heads/jarvis/bk-vps-ollama-pilot-20261229' && github.event_name == 'push' && github.actor == 'kadhino88-oss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: bk-vps-ollama-pilot
+      cancel-in-progress: false
+    steps:
+      - name: Validate pinned SSH target and run isolated pilot
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BK_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.BK_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.BK_DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.BK_DEPLOY_KNOWN_HOSTS }}
+          # Public certificate only; owner keeps ephemeral private key off GitHub.
+          QA_RECIPIENT_CERT_B64: 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVQekNDQXFlZ0F3SUJBZ0lVUVlVWkMzWVU4aEVoTzRQc1JVVUxGU0FzWmNzd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0x6RXRNQ3NHQTFVRUF3d2tRa3NnVDJ4c1lXMWhJSEJwYkc5MElHUnBZV2R1YjNOMGFXTWdkSEpoYm5OdwpiM0owTUI0WERUSTJNVEl5T1RBd05UTTBPVm9YRFRJMk1USXpNREF3TlRNME9Wb3dMekV0TUNzR0ExVUVBd3drClFrc2dUMnhzWVcxaElIQnBiRzkwSUdScFlXZHViM04wYVdNZ2RISmhibk53YjNKME1JSUJvakFOQmdrcWhraUcKOXcwQkFRRUZBQU9DQVk4QU1JSUJpZ0tDQVlFQW8zd3I0QTdFNCtIMGtDdUptMjJTcVZiRzg5dmN0Z3pEVTE0ZAptM0JGY2FEc3doY2FFUGNEN3hXZ01PRjN4cmZxWUQzcFB3eWRnWVRKVWFOeGtCK2FMdEtPZVNiWDBBUm1aQ1RqCmtBalE0VXg4RThCSkpHVDBPNUV6RFRVMTRiQ3hEVnpmdzJDOUtYTDBHZG5VUEYxMS85T29MRHFRWFhMVGxUSXoKNjIwRkZZUEw5V0hrYWROb25tN2FjVzFxWWgwc0tvMTJoaWRMYWVqSTRJQ2ZqaVA2aFdQSWovVXB0TkIzYkJjTQowRGNpZE1wWTBDMm93Sko3eXkySXhmWER6WklKQytRRHpVRTNvTVVJVmc2RG11Z2c4SjRveHNlM1JkNWJLLzR2ClRheWZ3aFF2SDVTbnVTakZOelVhOUVGSkgvZ1hIQ0YrQS9SQ3dyMnlLdlFCVUhzZEh5cTErZHYvRmkrWWpEMnAKWnpNc2lDcUxuUFFRTU5JYUFmcWpNWGk3ZGkzc3VOaEt3TjVrb3FWOU9YZGYyVWFZbEtoVUs0bHAyaFR0MHpDbwpPcll4WGRGNy9tWno4NllJd3VCVlcydStBUlZyam42L3Q4T1RvNnNrRDlKOEJsWW5ITVpwTndoMHkzNjhwTGprCnZZd3o5THVNNGdHK29KcDk0WjV2WlF4VWlvb3JBZ01CQUFHalV6QlJNQjBHQTFVZERnUVdCQlRLeGVaZXJUNEoKL3dTQUZZWGQzVVhpUE1CTUxqQWZCZ05WSFNNRUdEQVdnQlRLeGVaZXJUNEovd1NBRllYZDNVWGlQTUJNTGpBUApCZ05WSFJNQkFmOEVCVEFEQVFIL01BMEdDU3FHU0liM0RRRUJDd1VBQTRJQmdRQ0srWHc4R0ZLb0RCS0poVlYvCkw2TUlBZ3ZGQU5sZDFEcVVSbGxFd1FmYm9Hdk1kTFlCNWZnekNoVTFqd2hNc3RGQXNORnpSTW1vTXUyOFhoQWEKUGxCdEdCU3RvSGwrVThIUml5NGdzaVFiN0tSMnowNy95NGFTRXEwZHJVZ1VyZmJva3kzTDV1VWFRZlE2cHQxTAozM0dVeW1Edy85UStjMU5jdWlhRCtuWXltYVRqbWFVNzRxTlpOZTdlWVJaMHUzV3NEOVNhVWhRWm1zdzB6a21UCjdZNG9IbEZqaVRiYmxhRXFTRmNXbjU4eGNJWjByU3BIajVvTkxzOHFpaC9GR2JsN0ZOem0wZCtJdkFaRDdsSjUKeSswaVUyM0pmOUloTFVVR2JBc0RBM25JN1laOUhsa0ZrdEFVS3NydWttRW16K0pnSU9ZODFlcHJDdS9XU2NteQphd05BcGd5RGFWVFRYUk9OOEIvbWk4UmtacGIzOVF2YVlzbW5sN3hlQ0pKVFQzS0ZVbnQrd25KOWFCNDlTMXg1CnF2SStxSFVBeW12QmdicU1abkV6dHhHUHN0andnVlNkaGhZZ3lTQzhxVlArZnRuRGdPYUZMSG9hMk1SQ2w5NVIKV1NPdFdpMmlQeEpvUStPZ2hxSmErVXg4aTd0ZUFsc0EwZnRTdGNBditwYTVJY3c9Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K'
+          QA_RECIPIENT_CERT_SHA256: '08499569047379aeb24522a809076146f99728773a57d7b6a0fa808ac7f6e7c2'
+        run: |
+          set -euo pipefail
+          set +x
+          # Do not execute arbitrary source checkout or PR contents.
+          [[ "$GITHUB_REPOSITORY" == 'kadhino88-oss/BK-AI-WORKERS' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/jarvis/bk-vps-ollama-pilot-20261229' ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_ACTOR" == kadhino88-oss ]]
+          [[ -n "${SSH_KEY:-}" && -n "${KNOWN_HOSTS:-}" ]]
+          [[ "${HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]]
+          [[ "${SSH_USER:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]{0,31}$ ]]
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          # Validate recipient before using the SSH credential.
+          [[ "$QA_RECIPIENT_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          printf '%s' "$QA_RECIPIENT_CERT_B64" | base64 -d > "$d/recipient.pem" 2>/dev/null
+          [[ "$(sha256sum "$d/recipient.pem" | cut -d' ' -f1)" == "$QA_RECIPIENT_CERT_SHA256" ]] || exit 1
+          openssl x509 -in "$d/recipient.pem" -noout -checkend 3600 >/dev/null 2>&1 || exit 1
+          # No network lookup: existing attested key must match the exact target.
+          ssh-keygen -F "$HOST" -f "$d/known_hosts" > /dev/null 2>&1 || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          if ! readout="$(ssh -F /dev/null -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o IdentitiesOnly=yes -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no -o ClearAllForwardings=yes \
+            -o PermitLocalCommand=no -o ConnectTimeout=8 -i "$d/key" \
+            "$SSH_USER@$HOST" 'timeout --signal=TERM --kill-after=30s 1200 bash -s' 2>/dev/null <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          phase=0; success=0; stop_ok=0; health_before=0; health_after=0
+          min_mem=0; min_disk=0; peak=0; prompt_toks=0; eval_toks=0; baseline_ms=0; after_ms=0
+          configured=0; active_pid=""
+          dir="$HOME/bk-ollama-pilot-20261229"
+          project="bk-ai-workers-local"
+          image="ollama/ollama@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5"
+          model="qwen2.5:0.5b"
+          modelsha="a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          compose=(docker compose -p "$project" -f "$dir/docker-compose.ollama.yml")
+          health_ms() {
+            curl -fsS --noproxy '*' --proto '=http' --max-time 4 --max-filesize 4096 --write-out '\n%{http_code}\n%{time_total}' http://127.0.0.1:8787/api/health 2>/dev/null |
+              python3 -c 'import sys,json; body,code,t=sys.stdin.buffer.read(4200).rsplit(b"\n",2); assert code==b"200" and json.loads(body).get("ok") is True; print(round(float(t)*1000))' 2>/dev/null
+          }
+          measure() {
+            mem="$(awk '/^MemAvailable:/{print $2; exit}' /proc/meminfo)"
+            disk="$(df -Pk "$dockerroot" | awk 'NR==2{print $4}')"
+            [[ "$mem" =~ ^[0-9]{1,12}$ && "$disk" =~ ^[0-9]{1,12}$ ]] || return 1
+            if (( min_mem==0 || mem<min_mem )); then min_mem="$mem"; fi
+            if (( min_disk==0 || disk<min_disk )); then min_disk="$disk"; fi
+          }
+          finish() {
+            trap - EXIT INT TERM HUP
+            set +e
+            if [[ -n "$active_pid" ]] && jobs -p | grep -Fxq "$active_pid"; then kill -TERM "$active_pid" 2>/dev/null; wait "$active_pid" 2>/dev/null; fi
+            if (( configured )); then
+              # Only the dedicated pilot project. No removal, prune, restart, or application change.
+              timeout 45s "${compose[@]}" --profile seed --profile engine stop --timeout 20 ollama-seed ollama >/dev/null 2>&1
+              live="$(docker ps --filter "label=com.docker.compose.project=$project" --format '{{.ID}}' 2>/dev/null)"
+              [[ $? -eq 0 && -z "$live" ]] && stop_ok=1
+              measure >/dev/null 2>&1
+            else
+              stop_ok=1
+            fi
+            if after_ms="$(health_ms)"; then health_after=1; else after_ms=0; fi
+            if (( !stop_ok || !health_after || (health_before && after_ms>baseline_ms*3+500) || phase<7 )); then success=0; fi
+            printf 'BKOP1:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s\n' "$phase" "$success" "$stop_ok" "$health_before" "$health_after" "$min_mem" "$min_disk" "$peak" "$prompt_toks" "$eval_toks" "$baseline_ms" "$after_ms"
+            exit 0
+          }
+          trap finish EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM HUP
+          for cmd in docker python3 curl timeout ss ps sha256sum awk df nproc grep seq; do command -v "$cmd" >/dev/null; done
+          docker compose version >/dev/null
+          dockerroot="$(docker info --format '{{.DockerRootDir}}')"
+          [[ -n "$dockerroot" && -d "$dockerroot" ]]
+          measure
+          (( mem>=2097152 && disk>=15728640 && $(nproc)>=2 ))
+          [[ "$(uname -m)" =~ ^(x86_64|aarch64)$ ]]
+          baseline_ms="$(health_ms)"; [[ "$baseline_ms" =~ ^[0-9]{1,8}$ ]]; health_before=1
+          # Reject prior engine, occupied ports, or existing resources/directory.
+          if command -v ollama >/dev/null; then exit 1; fi
+          if command -v systemctl >/dev/null; then
+            if systemctl is-active --quiet ollama.service || systemctl is-enabled --quiet ollama.service; then exit 1; fi
+          fi
+          comms="$(ps -eo comm=)"
+          if printf '%s\n' "$comms" | grep -Eq '^[[:space:]]*(ollama|ollama_runner|ollama-runner|ollama_llama_se|ollama_llama_server)[[:space:]]*$'; then exit 1; fi
+          sockets="$(ss -H -ltn)"
+          [[ "$(printf '%s\n' "$sockets" | awk '$4 ~ /:11434$/{n++} END{print n+0}')" == 0 ]]
+          ids="$(docker ps -aq)"
+          while IFS= read -r cid; do
+            [[ -z "$cid" ]] && continue
+            [[ "$cid" =~ ^[a-f0-9]{12,64}$ ]]
+            meta="$(docker inspect --format '{{.Name}} {{.Config.Image}} {{if .Config.Entrypoint}}{{index .Config.Entrypoint 0}}{{end}}' "$cid")"
+            [[ "${meta,,}" != *ollama* ]]
+          done <<< "$ids"
+          [[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project")" ]]
+          [[ ! -e "$dir" && ! -L "$dir" ]]
+          if docker network inspect bk-ai-workers-local-inference >/dev/null 2>&1; then exit 1; fi
+          if docker network inspect bk-ai-workers-local_seed_egress >/dev/null 2>&1; then exit 1; fi
+          if docker volume inspect bk-ai-workers-local_ollama_models >/dev/null 2>&1; then exit 1; fi
+          mkdir -m 700 -- "$dir"
+          cat > "$dir/docker-compose.ollama.yml" <<'COMPOSE_EOF'
+          # Optional isolated pilot; never merged into the production compose invocation.
+          name: bk-ai-workers-local
+          x-engine: &engine
+            image: ollama/ollama@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
+            restart: "no"
+            cpus: 1.0
+            mem_limit: 1280m
+            memswap_limit: 1280m
+            pids_limit: 128
+            security_opt: ["no-new-privileges:true"]
+            cap_drop: [ALL]
+            read_only: true
+            tmpfs: ["/tmp:size=64m,mode=1777"]
+            stop_grace_period: 20s
+            volumes:
+              - ollama_models:/root/.ollama
+            environment: &engine_env
+              OLLAMA_NO_CLOUD: "1"
+              OLLAMA_MODELS: /root/.ollama/models
+              OLLAMA_HOST: "0.0.0.0:11434"
+              OLLAMA_CONTEXT_LENGTH: "2048"
+              OLLAMA_MAX_LOADED_MODELS: "1"
+              OLLAMA_NUM_PARALLEL: "1"
+              OLLAMA_MAX_QUEUE: "1"
+              OLLAMA_KEEP_ALIVE: "0"
+              OLLAMA_DEBUG: "false"
+              OLLAMA_KV_CACHE_DISK_SIZE: "0"
+          services:
+            # Only during explicitly approved public model download; no business input.
+            ollama-seed:
+              <<: *engine
+              profiles: [seed]
+              networks: [seed_egress]
+              command: [serve]
+              healthcheck:
+                test: ["CMD-SHELL", "OLLAMA_HOST=127.0.0.1:11434 ollama list"]
+                interval: 10s
+                timeout: 5s
+                retries: 6
+            # Offline inference; no port mapping, no internet, no Caddy routing.
+            ollama:
+              <<: *engine
+              profiles: [engine]
+              networks: [inference]
+              entrypoint: ["/bin/sh", "-ec"]
+              command:
+                - |
+                  test -f /root/.ollama/models/manifests/registry.ollama.ai/library/qwen2.5/0.5b
+                  printf '%s  %s\n' 'a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67' /root/.ollama/models/manifests/registry.ollama.ai/library/qwen2.5/0.5b | sha256sum -c - >/dev/null
+                  exec ollama serve
+              healthcheck:
+                test: ["CMD-SHELL", "OLLAMA_HOST=127.0.0.1:11434 ollama show qwen2.5:0.5b"]
+                interval: 15s
+                timeout: 5s
+                retries: 4
+          networks:
+            seed_egress: {}
+            inference:
+              name: bk-ai-workers-local-inference
+              internal: true
+          volumes:
+            ollama_models: {}
+          COMPOSE_EOF
+          printf '%s  %s\n' 'f9e6de64eb05b07f939a8ec36b3edcea2c85074397d5bf1bd838e2ab9c8e5667' "$dir/docker-compose.ollama.yml" | sha256sum -c - >/dev/null
+          "${compose[@]}" --profile seed config --quiet
+          "${compose[@]}" --profile engine config --quiet
+          configured=1; phase=1
+          guarded() {
+            local checked_ms rc=0
+            "$@" >/dev/null 2>&1 &
+            active_pid=$!
+            while kill -0 "$active_pid" 2>/dev/null; do
+              if ! measure || (( mem<786432 || disk<5242880 )) || ! checked_ms="$(health_ms)" || (( checked_ms>baseline_ms*3+500 )); then
+                kill -TERM "$active_pid" 2>/dev/null || true
+                wait "$active_pid" 2>/dev/null || true
+                active_pid=""
+                return 1
+              fi
+              sleep 3
+            done
+            wait "$active_pid" || rc=$?
+            active_pid=""
+            return "$rc"
+          }
+          guarded timeout 600s docker pull "$image"
+          digests="$(docker image inspect "$image" --format '{{json .RepoDigests}}')"
+          printf '%s' "$digests" | python3 -c 'import sys,json; assert "ollama/ollama@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5" in json.load(sys.stdin)'
+          measure; (( mem>=2097152 && disk>=5242880 )); health_ms >/dev/null
+          phase=2
+          wait_healthy() {
+            local id="$1" state
+            [[ "$id" =~ ^[a-f0-9]{12,64}$ ]] || return 1
+            for _ in $(seq 1 15); do
+              state="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id")" || return 1
+              [[ "$state" == healthy ]] && return 0
+              [[ "$state" == unhealthy ]] && return 1
+              sleep 5
+            done
+            return 1
+          }
+          verify_limits() {
+            local id="$1" ports limits
+            ports="$(docker port "$id")" || return 1
+            [[ -z "$ports" ]] || return 1
+            limits="$(docker inspect --format '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}} {{.HostConfig.NetworkMode}}' "$id")"
+            [[ "$limits" == "1342177280 1342177280 1000000000 128 "* && "$limits" != *" host" ]]
+          }
+          timeout 60s "${compose[@]}" --profile seed up -d --pull never --no-deps ollama-seed >/dev/null 2>&1
+          sid="$("${compose[@]}" --profile seed ps -q ollama-seed)"
+          verify_limits "$sid"; wait_healthy "$sid"
+          [[ "$(docker inspect --format '{{len .NetworkSettings.Networks}}' "$sid")" == 1 ]]
+          [[ "$(docker network inspect --format '{{.Internal}} {{len .Containers}}' bk-ai-workers-local_seed_egress)" == 'false 1' ]]
+          phase=3
+          guarded timeout 300s docker exec -e OLLAMA_HOST=127.0.0.1:11434 "$sid" ollama pull "$model"
+          found="$(docker exec "$sid" sha256sum /root/.ollama/models/manifests/registry.ollama.ai/library/qwen2.5/0.5b)"
+          [[ "${found%% *}" == "$modelsha" ]]
+          timeout 45s "${compose[@]}" --profile seed stop --timeout 20 ollama-seed >/dev/null 2>&1
+          [[ "$(docker inspect --format '{{.State.Running}}' "$sid")" == false ]]
+          measure; (( mem>=2097152 && disk>=5242880 )); health_ms >/dev/null
+          phase=4
+          timeout 60s "${compose[@]}" --profile engine up -d --pull never --no-deps ollama >/dev/null 2>&1
+          rid="$("${compose[@]}" --profile engine ps -q ollama)"
+          verify_limits "$rid"
+          [[ "$(docker inspect --format '{{len .NetworkSettings.Networks}}' "$rid")" == 1 ]]
+          [[ "$(docker network inspect --format '{{.Internal}} {{len .Containers}}' bk-ai-workers-local-inference)" == 'true 1' ]]
+          wait_healthy "$rid"
+          # Runtime logs checked privately (no prompt or data yet).
+          docker logs "$rid" 2>&1 | grep -i 'Ollama cloud disabled: true' >/dev/null
+          measure; (( mem>=786432 && disk>=5242880 )); health_ms >/dev/null
+          phase=5
+          # One real synthetic prompt; capture output and stats ONLY under the private pilot directory.
+          timeout 120s docker exec -e OLLAMA_HOST=127.0.0.1:11434 "$rid" ollama run --verbose "$model" 'Calcule 17+25. Reponds uniquement par un entier.' >"$dir/answer.txt" 2>"$dir/stats.txt" &
+          pid=$!; active_pid="$pid"
+          while kill -0 "$pid" 2>/dev/null; do
+            measure
+            if (( mem<786432 || disk<5242880 )); then timeout 30s docker stop --time 20 "$rid" >/dev/null 2>&1; wait "$pid" || true; exit 1; fi
+            if ! during_ms="$(health_ms)" || (( during_ms>baseline_ms*3+500 )); then timeout 30s docker stop --time 20 "$rid" >/dev/null 2>&1; wait "$pid" || true; exit 1; fi
+            sleep 2
+          done
+          wait "$pid"
+          active_pid=""
+          phase=6
+          [[ "$(docker inspect --format '{{.State.OOMKilled}}' "$rid")" == false ]]
+          read -r prompt_toks eval_toks < <(python3 -c 'import re,sys,pathlib
+          def text(p): return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", pathlib.Path(p).read_text(encoding="utf-8",errors="replace")).replace("\r","")
+          assert text(sys.argv[1]).strip()=="42"
+          s=text(sys.argv[2]); a=re.search(r"(?m)^prompt eval count:\s*(\d+)",s); b=re.search(r"(?m)^eval count:\s*(\d+)",s)
+          assert a and b and int(a[1])>0 and int(b[1])>0
+          print(a[1],b[1])' "$dir/answer.txt" "$dir/stats.txt")
+          [[ "$prompt_toks" =~ ^[0-9]{1,6}$ && "$eval_toks" =~ ^[0-9]{1,6}$ ]]
+          if p="$(docker exec "$rid" sh -c 'if test -r /sys/fs/cgroup/memory.peak; then cat /sys/fs/cgroup/memory.peak; elif test -r /sys/fs/cgroup/memory/memory.max_usage_in_bytes; then cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes; fi' 2>/dev/null)" && [[ "$p" =~ ^[0-9]{1,12}$ ]]; then peak="$p"; fi
+          (( peak>0 && peak<=1342177280 ))
+          measure; (( mem>=786432 && disk>=5242880 )); health_ms >/dev/null
+          phase=7; success=1
+          REMOTE
+          )"; then
+            echo 'TRANSPORT_NOT_ESTABLISHED'
+            exit 1
+          fi
+          # Any unexpected data is discarded, not echoed, and not encrypted.
+          [[ "$readout" =~ ^BKOP1:[0-7]:[01]:[01]:[01]:[01]:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,12}:[0-9]{1,6}:[0-9]{1,6}:[0-9]{1,8}:[0-9]{1,8}$ ]] || { echo 'TRANSPORT_NOT_ESTABLISHED'; exit 1; }
+          # Encrypt before saving anything: CMS AES-256-GCM and certificate RSA-OAEP SHA256.
+          printf '%s\n' "$readout" | openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$d/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/bk-vps-ollama-pilot.cms" 2>/dev/null
+          unset readout
+          test -s "$RUNNER_TEMP/bk-vps-ollama-pilot.cms"
+          echo 'TRANSPORT_RESULT_ENCRYPTED'
+      - name: Upload encrypted envelope only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bk-vps-ollama-pilot-envelope
+          path: ${{ runner.temp }}/bk-vps-ollama-pilot.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
