@@ -154,7 +154,7 @@ class WiringTests(unittest.TestCase):
         with self.assertRaises(Exception) as cm:
             svc.create_project(CUST, "Creer un site", "chloe")
         self.assertEqual(cm.exception.code, "PROJECT_NOT_IN_PLAN")
-        _srv, svc2, _api = self.build({CUST: {"planId": "equipe"}}, env={"BK_PROJECTS": "1", "BK_PROJECTS_ALLOW": CUST})
+        _srv, svc2, _api = self.build({CUST: {"planId": "equipe"}}, env={"BK_PROJECTS": "1", "BK_SECRET_ANTHROPIC": "test-only", "BK_PROJECTS_ALLOW": CUST})
         self.assertTrue(svc2.create_project(CUST, "Creer un site vitrine", "chloe")["projectId"])
 
     def test_a_project_is_refused_when_the_planned_engine_cannot_run_long_projects(self):
