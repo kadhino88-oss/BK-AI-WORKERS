@@ -535,15 +535,15 @@ _STATUS_JS = r"""
     return e;
   }
   var BANNER = {
-    operational: ["Tous les systèmes fonctionnent", "All systems operational"],
-    degraded: ["Service dégradé : le fournisseur d'IA est injoignable, le reste fonctionne", "Degraded service: the AI provider is unreachable, everything else works"],
+    operational: ["Les trois contrôles techniques sont au vert", "All three technical checks passed"],
+    degraded: ["La sonde réseau vers Anthropic a échoué", "The network check to Anthropic failed"],
     outage: ["Service indisponible ou fortement perturbé", "Service unavailable or severely disrupted"],
     unknown: ["Mesure indisponible pour le moment", "Measurement unavailable for the moment"]
   };
   var COMP = {
     app: ["Application (le serveur répond à une vraie requête)", "Application (the server answers a real request)"],
     data: ["Données (fichiers d'état lisibles et valides)", "Data (state files readable and valid)"],
-    ai: ["Fournisseur d'IA (joignable par le réseau)", "AI provider (reachable over the network)"]
+    ai: ["Anthropic (réseau uniquement)", "Anthropic (network only)"]
   };
   var STATE = {
     ok: ["En service", "Operational"], down: ["Indisponible", "Unavailable"], unknown: ["Inconnu", "Unknown"]
@@ -582,7 +582,7 @@ _STATUS_JS = r"""
       root.appendChild(el("div", "st-up", num(data.uptime.percent, 2) + " %"));
       root.appendChild(el("p", "u", L("mesure depuis le ", "measured since ") + fmtDate(data.measuredSinceUtc) +
         " (" + fmtTime(data.measuredSinceUtc) + ") — " + data.uptime.measuredMinutes + L(" minutes écoulées depuis le premier échantillon", " minutes elapsed since the first sample")));
-      if (data.uptime.degradedMinutes > 0) root.appendChild(el("p", "u", data.uptime.degradedMinutes + L(" minutes comptées en service dégradé (fournisseur d'IA injoignable).", " minutes counted as degraded service (AI provider unreachable).")));
+      if (data.uptime.degradedMinutes > 0) root.appendChild(el("p", "u", data.uptime.degradedMinutes + L(" minutes comptées en service dégradé (sonde réseau Anthropic en échec).", " minutes counted as degraded service (Anthropic network check failed).")));
     } else if (data.measuredSinceUtc) {
       root.appendChild(el("p", "u", L("mesure depuis le ", "measured since ") + fmtDate(data.measuredSinceUtc) + L(" — pas encore une minute complète écoulée.", " — not one full minute elapsed yet.")));
     } else {
@@ -665,7 +665,7 @@ def render_status_page(payload):
       <noscript><p>{h(T("Cette page a besoin de JavaScript. Les données brutes sont disponibles sur", "This page needs JavaScript. The raw data is available at"))} <a href="/api/status">/api/status</a>.</p></noscript>
       <div id="status-root" data-no-i18n="1"></div>
       <h2>{h(T("Comment c'est mesuré", "How it is measured"))}</h2>
-      <p data-claim="status-page">{h(T("Toutes les 60 secondes, le serveur vérifie lui-même : (1) que l'application répond à une vraie requête ; (2) que ses fichiers de données sont lisibles et valides ; (3) que le fournisseur du modèle d'IA est joignable par le réseau (résolution DNS et connexion TCP, sans aucun appel facturé).", "Every 60 seconds, the server checks itself: (1) that the application answers a real request; (2) that its data files are readable and valid; (3) that the AI model provider is reachable over the network (DNS resolution and TCP connection, with no billed call)."))}</p>
+      <p data-claim="status-page">{h(T("Toutes les 60 secondes, le serveur vérifie lui-même : (1) que l'application répond à une vraie requête ; (2) que ses fichiers de données sont lisibles et valides ; (3) que la connexion DNS et TCP à api.anthropic.com aboutit. Ce contrôle est fixe, quel que soit le moteur choisi. Il ne vérifie ni l’accès au modèle ni la progression des missions.", "Every 60 seconds, the server checks itself: (1) that the application answers a real request; (2) that its data files are readable and valid; (3) that DNS and TCP reach api.anthropic.com. This target is fixed regardless of the selected engine. This check verifies neither model access nor mission progress."))}</p>
       <p data-claim="status-page">{h(T("Le pourcentage est calculé uniquement sur la période écoulée depuis le premier échantillon. Une minute sans mesure est comptée comme indisponible : un serveur arrêté ne peut pas se mesurer lui-même. Les agrégats quotidiens sont conservés 90 jours.", "The percentage is calculated only over the period elapsed since the first sample. A minute without a measurement is counted as unavailable: a stopped server cannot measure itself. Daily aggregates are kept for 90 days."))}</p>
       <p data-claim="status-page">{h(T("Limite : cette page est servie par le serveur qu'elle mesure. Si elle ne s'affiche pas, le service est indisponible. Aucune surveillance externe indépendante n'est en place à ce jour.", "Limit: this page is served by the server it measures. If it does not display, the service is unavailable. No independent external monitoring is in place to date."))}</p>
       <p>{h(T("Le journal des incidents est tenu à la main par l'exploitant. Données brutes :", "The incident log is kept by hand by the operator. Raw data:"))} <a href="/api/status">/api/status</a> — <a href="/securite.html">{h(T("page Sécurité", "Security page"))}</a>.</p>

@@ -117,6 +117,18 @@ class StepMixin:
         step = st["steps"][sid]
         kind = step["kind"]
         client_id = st["clientId"]
+        # Revalidate the persisted selection before reservation, including after resume.
+        if self._engine_gate_fn is not None:
+            selection = st.get("projectEngine", "account")
+            try:
+                reason = self._engine_gate_fn(client_id, st["level"], None if selection == "account" else selection)
+            except Exception:
+                reason = True
+            if reason is not None:
+                if st["status"] not in ps.TERMINAL and st["status"] != "PAUSED":
+                    t.transition("PAUSED", "ENGINE_NO_PROJECTS")
+                    t.event("status_changed", "Moteur de projet non confirmé. Vérifiez le moteur avant de reprendre.", reason="ENGINE_NO_PROJECTS")
+                return ("HOLD",)
         worker = step.get("worker")
         lim = self.limits
         if kind not in ("verify",) and worker and worker != "qa":

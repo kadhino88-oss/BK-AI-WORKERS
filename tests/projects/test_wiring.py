@@ -50,6 +50,7 @@ def fake_server(root, billing):
         upgrade_payload=lambda b: {"planId": "pro", "planName": "Pro"},
         _load_accounts=lambda: [{"clientId": CUST, "email": "client@test.example"}], account_email_verified=lambda c: True,
         get_company_profile=lambda c: {}, run_mailer_bridge=lambda p: {"ok": True},
+        engine_capabilities=lambda c, lvl=None: {"engine": "anthropic", "longProjects": True, "toolUse": "reliable"},
         mailer=types.SimpleNamespace(send_email=lambda to, subject, html, text, gmail_bridge=None: (sent.append((to, subject, html, text)) or (True, None))),
         load_json=lambda p, d=None: json.load(open(p, encoding="utf-8-sig")) if os.path.isfile(p) else d)
     srv.sent = sent
@@ -61,7 +62,7 @@ class WiringTests(unittest.TestCase):
         root = tempfile.mkdtemp(prefix="bkwire-")
         self.addCleanup(shutil.rmtree, root, True)
         srv = fake_server(root, billing)
-        service, api = projects_wiring.build(srv, env=env if env is not None else {"BK_PROJECTS": "1"}, **ov)
+        service, api = projects_wiring.build(srv, env=env if env is not None else {"BK_PROJECTS": "1", "BK_SECRET_ANTHROPIC": "test-only"}, **ov)
         self.addCleanup(service.stop, False)
         return srv, service, api
 
@@ -153,7 +154,7 @@ class WiringTests(unittest.TestCase):
         with self.assertRaises(Exception) as cm:
             svc.create_project(CUST, "Creer un site", "chloe")
         self.assertEqual(cm.exception.code, "PROJECT_NOT_IN_PLAN")
-        _srv, svc2, _api = self.build({CUST: {"planId": "equipe"}}, env={"BK_PROJECTS": "1", "BK_PROJECTS_ALLOW": CUST})
+        _srv, svc2, _api = self.build({CUST: {"planId": "equipe"}}, env={"BK_PROJECTS": "1", "BK_SECRET_ANTHROPIC": "test-only", "BK_PROJECTS_ALLOW": CUST})
         self.assertTrue(svc2.create_project(CUST, "Creer un site vitrine", "chloe")["projectId"])
 
     def test_a_project_is_refused_when_the_planned_engine_cannot_run_long_projects(self):
@@ -165,16 +166,18 @@ class WiringTests(unittest.TestCase):
             svc.create_project(CUST, "Creer un autre site vitrine", "chloe", level="approfondi")
         self.assertEqual(cm.exception.code, "ENGINE_NO_PROJECTS")
         self.assertEqual(seen_levels, ["approfondi"])
-        self.assertIn("Réglages > Moteur IA", str(cm.exception))
-        self.assertIn("Aucun projet n'a été créé ni crédit débité", str(cm.exception))
+        self.assertIn("Moteur incompatible avec les outils", str(cm.exception))
         explicit = svc.create_project(CUST, "Creer un projet avec Claude", "chloe", project_engine="anthropic")
         self.assertEqual(svc.store.state(explicit["projectId"])["projectEngine"], "anthropic")
-        srv.engine_capabilities = lambda c, lvl=None: {"engine": "anthropic", "longProjects": True}
+        srv.engine_capabilities = lambda c, lvl=None: {"engine": "anthropic", "longProjects": True, "toolUse": "reliable"}
         self.assertTrue(svc.create_project(CUST, "Creer un troisieme site vitrine", "chloe")["projectId"])
         def boom(c, lvl=None):
             raise RuntimeError("reglages illisibles")
-        srv.engine_capabilities = boom                                                                   # un souci de reglages ne bloque jamais un projet
-        self.assertTrue(svc.create_project(CUST, "Creer un quatrieme site vitrine", "chloe")["projectId"])
+        srv.engine_capabilities = boom                                                                   # panne de sonde : refus sûr, sans créer de projet
+        with self.assertRaises(Exception) as cm:
+            svc.create_project(CUST, "Creer un quatrieme site vitrine", "chloe")
+        self.assertEqual(cm.exception.code, "ENGINE_NO_PROJECTS")
+        self.assertIn("Capacités du moteur non vérifiables", str(cm.exception))
 
     def test_explicit_project_engine_requires_the_server_credential(self):
         srv, svc, _api = self.build({CUST: {"planId": "equipe"}}, env={"BK_PROJECTS": "1"})
@@ -182,7 +185,7 @@ class WiringTests(unittest.TestCase):
         with self.assertRaises(Exception) as cm:
             svc.create_project(CUST, "Creer un projet", "chloe", project_engine="anthropic")
         self.assertEqual(cm.exception.code, "ENGINE_NO_PROJECTS")
-        self.assertIn("Claude n'est pas configuré", str(cm.exception))
+        self.assertIn("moteur de projet n’est pas configuré", str(cm.exception))
 
     def test_the_runner_limits_come_from_the_environment(self):
         saved = {k: os.environ.get(k) for k in ("BK_PROJECT_STEPS_GLOBAL", "BK_PROJECT_STEPS_PER_CLIENT")}

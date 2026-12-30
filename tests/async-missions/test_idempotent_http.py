@@ -130,4 +130,50 @@ class Tests(unittest.TestCase):
   p=self.data(mode='mission');code,a=self.req('/api/chloe/task/async',p);self.assertEqual(code,202)
   self.assertEqual(self.req('/api/chloe/task/async',p|{'mode':'other'})[0],409)
   self.assertEqual(self.req('/api/chloe/task/async',p)[1]['jobId'],a['jobId']);self.wait_calls(1)
+ def test_failed_launch_is_error_and_replay_is_not_new_mission(self):
+  for result,expected in (({'error':'SUBMIT_FAILED','detail':'FAKE_DIAGNOSTIC_INTERNAL'},'SUBMIT_FAILED'),({'error':'SUBMIT_EXCEPTION'},'SUBMIT_EXCEPTION'),({'error':'SUBMIT_TIMEOUT'},'SUBMIT_TIMEOUT'),({'error':'UNKNOWN_LAUNCH_ERROR'},'SUBMIT_INVALID_RESULT'),({},'SUBMIT_INVALID_RESULT'),(None,'SUBMIT_INVALID_RESULT')):
+   with self.subTest(expected=expected,result=result):
+    calls=[]; attached=[]
+    def failed(*args,**kwargs):
+     calls.append(1);return result
+    server.submit_task=failed
+    server.attach_pending_action=lambda r:(attached.append(1),r)[1]
+    p=self.data();code,a=self.req(body=p);self.assertEqual(code,202)
+    job=a['jobId'];end=time.monotonic()+5;b={}
+    while time.monotonic()<end:
+     code,b=self.req('/api/missions/async/'+job)
+     if b.get('status') in ('ERROR','DONE'):break
+     time.sleep(.02)
+    self.assertEqual(code,200);self.assertEqual(b.get('status'),'ERROR',b)
+    self.assertEqual(b.get('errorCode'),expected);self.assertNotIn('result',b)
+    self.assertNotIn('FAKE_DIAGNOSTIC_INTERNAL',json.dumps(b))
+    code,replayed=self.req(body=p);self.assertEqual(code,202)
+    self.assertTrue(replayed.get('replayed'));self.assertEqual(replayed['jobId'],job)
+    self.assertEqual(calls,[1]);self.assertFalse(attached)
+ def test_project_engine_unverified_refused_and_resume_pauses_before_debit(self):
+  from unittest.mock import patch
+  def outage(*args):raise RuntimeError('Synthetic probe failure')
+  env={'BK_PROJECTS':'1','BK_PROJECTS_ALLOW':A,'BK_SECRET_ANTHROPIC':'SYNTHETIC_TEST_NOT_A_KEY'}
+  caps=lambda *_:server.provider_router.capabilities_for('anthropic')
+  with patch.object(server,'DASHBOARD_CLIENT_ID',A),patch.object(server,'engine_capabilities',caps):
+   service,api=server.projects_wiring.build(server,env=env,resolve_scope=lambda c:dict(chloe=True,allowed=['alex'],denied=[]))
+   with patch.object(server,'PROJECTS',service),patch.object(server,'PROJECTS_API',api):
+    code,out=self.req('/api/projects',dict(goal='Projet fictif à reprendre'))
+    self.assertEqual(code,201,out);pid=out['projectId']
+    for label,probe in [('outage',outage),('none',None),('invalid',lambda *_:dict(engine='anthropic',longProjects='true',toolUse='reliable')),('ollama',lambda *_:server.provider_router.capabilities_for('ollama'))]:
+     with self.subTest(label=label),patch.object(server,'engine_capabilities',probe):
+      code,out=self.req('/api/projects',dict(goal='Contrôle fictif du moteur'))
+      self.assertEqual(code,400,out);self.assertEqual(out.get('error'),'ENGINE_NO_PROJECTS');self.assertNotIn('projectId',out)
+    with patch.object(server,'engine_capabilities',outage):
+     code,out=self.req('/api/projects',dict(goal='Choix explicite fictif',projectEngine='anthropic'))
+     self.assertEqual(code,400,out);self.assertEqual(out.get('error'),'ENGINE_NO_PROJECTS')
+     for index in range(2):
+      if index:
+       code,out=self.req('/api/projects/'+pid+'/resume',{})
+       self.assertEqual(code,200,out);self.assertEqual(out['status'],'PLANNING')
+      self.assertFalse(service._start_step(pid,'PLAN1',service.now()))
+      st=service.store.state(pid);self.assertEqual(st['status'],'PAUSED');self.assertEqual(st['statusReason'],'ENGINE_NO_PROJECTS')
+      self.assertEqual(st['budget']['creditsCharged'],0);self.assertEqual(st['counters']['stepsRun'],0)
+     code,out=self.req('/api/projects/'+pid+'/cancel',{});self.assertEqual(code,200,out)
+     self.assertEqual(service.store.state(pid)['status'],'CANCELLED');self.assertFalse(service._start_step(pid,'PLAN1',service.now()))
 if __name__=='__main__':unittest.main(verbosity=2)

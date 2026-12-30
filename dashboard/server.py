@@ -1030,7 +1030,7 @@ def _submit_task_async_new(objective, worker_id="", client_id="", plan_only=Fals
             result = submit_task(objective, worker_id=worker_id,
                                  plan_only=plan_only, client_id=client_id, level=level, conversation_id=conversation_id,
                                  **({"chloe_mode": chloe_mode} if chloe_mode else {}))
-            if not plan_only:
+            if not plan_only and isinstance(result, dict) and result and not result.get("error"):
                 try:
                     result = attach_pending_action(result)
                 except Exception:
@@ -1045,6 +1045,14 @@ def _submit_task_async_new(objective, worker_id="", client_id="", plan_only=Fals
                 # Fenetre d'usage epuisee entre le controle de la route et la reservation : l'erreur nomme la fenetre et l'heure de renouvellement
                 record.update(status="ERROR", error=str(usage_refused.get("detail")), errorCode=usage_refused.get("error"),
                               errorPayload=usage_refused, finishedAtUtc=datetime.datetime.utcnow().isoformat() + "Z")
+            elif not isinstance(result, dict) or not result or result.get("error"):
+                # Failure envelopes are not successful receipts. Never persist raw stderr.
+                code = result.get("error") if isinstance(result, dict) else None
+                if code not in ("SUBMIT_FAILED", "SUBMIT_EXCEPTION", "SUBMIT_TIMEOUT"):
+                    code = "SUBMIT_INVALID_RESULT"
+                record.update(status="ERROR", errorCode=code,
+                              error="Aucun résultat confirmé. Vérifiez l’activité avant toute nouvelle demande.",
+                              finishedAtUtc=datetime.datetime.utcnow().isoformat() + "Z")
             else:
                 record.update(status="DONE",
                               finishedAtUtc=datetime.datetime.utcnow().isoformat() + "Z",
